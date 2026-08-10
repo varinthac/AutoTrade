@@ -7119,3 +7119,157 @@ was NOT swept (spec-bounded); it is only discussed in Part C as a user decision.
 `config/base.yaml` UNCHANGED (`duplicate_signal_cooldown_hours` stays 4.0); `src/` UNCHANGED; no promotion/demotion
 gate, Auditor threshold or circuit-breaker limit touched or proposed for change (rule 8). **Test year 2025-07-22 →
 2026-07-21 NOT touched by any run in this experiment.**
+
+---
+
+## EXP-030 2026-08-11 — `order.tp_r_multiple` DOWNWARD, and the HOLDING-TIME diagnosis behind it (CONTINUATION of the "tp/pivot" family: EXP-002 / EXP-009 / the 2026-07-22 cost re-verification P2)
+Status: PRE-REGISTERED (results pending). Everything from this line down to `### EXP-030 RESULTS` was written and
+COMMITTED, together with a results-free `experiments/exp030_tp_downward_harness.py`, **before any hold-time,
+sweep or pooled number existed**; only the RESULTS section and this Status line are added afterwards.
+
+### 0. THE USER'S QUESTION, AND WHY THIS IS THE ONLY PART OF IT THAT IS STILL OPEN
+The user's hypothesis: *"ถือแต่ละไม้นานไป รอบเลยน้อย — ปรับให้ถือสั้นลง/เทรดได้หลายรอบขึ้นได้ไหม"* ("we hold each trade
+too long, so the number of cycles is too low — can we tune for shorter holds / more rounds?"). Almost every mechanical
+route to "shorter holds, more cycles" in this system has already been measured and closed, and each is cited here
+BEFORE any new number is produced, so that this experiment cannot be presented as opening a question that is in fact
+already answered:
+ * **Lower decision timeframe (more bars ⇒ more cycles).** TF probe 2026-07-22 (+ its ADDENDUM): M30/M15/M5 are
+   monotone-worse than H1. EXP-010 (H1 bias + M30 entry timing): REJECT. EXP-011 (M30/M15 as PRIMARY with independently
+   re-tuned params): REJECT. EXP-005 / EXP-007 (M15/M30 as an entry/exit CONDITION): REJECT, and explicitly
+   cost-insensitive. **CLOSED.**
+ * **More slots / faster slot recycling (more cycles at the same hold length).** EXP-029 Part A: the slot IS busy 72–75%
+   of bars and only 41% of signal episodes ever trade — but the skipped population is **worse by 0.39R/episode**
+   (t −5.9 Train, −3.3 Val, same sign 4/4 years), and 92% of it is same-direction continuation, i.e. the single slot is
+   an accidental anti-pyramiding filter. EXP-029 Part B (`duplicate_signal_cooldown_hours` {0,2,4,8}): REJECT, ≤0.033R
+   at t ≤ 0.28. The 2026-07-23 martingale NOTE variant B (a genuine second slot): neutral-to-slightly-worse.
+   `max_positions_per_symbol` is spec-bounded ("raise to 2 only after 3 months live", rule 10) and stays 1. **CLOSED —
+   and note the direction: more cycles obtained this way would be NEGATIVE-expectancy cycles.**
+ * **Shorter time-stop (cut the dead holds).** EXP-006 swept `time_stop_hours` {18,24,30,36,48,72}: the 24–30 bump is
+   flanked by sub-baseline values on BOTH sides — a jagged isolated peak, FAIL rule 5. **CLOSED** (EXP-029 §5 does flag
+   the time-stop bucket's *occupancy* cost as the one exit-side question worth a future look; that is a different
+   family and is not opened here).
+ * **Early profit-taking exits (breakeven / trailing / "sell while it is still green").** EXP-006 §2 + EXP-008 Stage 1:
+   breakeven(1.0R)+trailing(1.5R) are net-harmful by −$1,535 / −$1,691 in two independent marginal estimates, harmful in
+   essentially every year, by the exact mechanism "protection engages below the 2R target and cuts the winners that
+   carry the edge". EXP-008 Stage 2's retune grid runs monotone toward *disabling* them. They were DISABLED and that is
+   the current config. EXP-017 (deep-loss timeout) and EXP-021 (weekend force-close) are the same family of
+   early-exit ideas and were also rejected. **CLOSED, and closed in the OPPOSITE direction to the user's instinct.**
+ * **The one early-exit mechanism that IS live**: news protection banks +0.5R and closes half. EXP-025 measured raising
+   its threshold (the "bank later" direction) and EXP-024 / the honest Test baseline priced it: it consumes ~32–44% of
+   per-trade expectancy on the Test year. That is the cost of *already* holding shorter, paid in expectancy.
+**What is NOT closed, and is the entire content of this experiment: the take-profit target itself.** Lowering
+`tp_r_multiple` is the one lever that shortens holds *by construction* (a nearer target is hit sooner and more often),
+raises hit rate, raises trade count, and does so without adding a mechanism. It has been swept downward three times —
+EXP-002 §5 {1.5, 1.75}, EXP-009 §8.1/§8.2 {1.5, 1.75} under Watchman-off and Watchman-on-be/trail, and the 2026-07-22
+re-verification P2 {1.5, 1.75} at corrected costs — and rejected all three times.
+**So why run it at all?** Because all three ran in a context that no longer exists: Watchman OFF entirely (EXP-002, P2)
+or Watchman with be/trail ON (EXP-009), at $10k/$50k equity, and EXP-002's arm also predates the spread floor and the
+commission correction. **No tp sweep has ever been run in the DEPLOYED context** — Struct+Time Watchman (be/trail OFF),
+$3,000 per-year anchored equity with the min-lot floor and `min_lot_risk_cap_pct` 1.5, swap modelled, commission $0,
+floored spreads, Shield cooldown wired. The re-verification P2 named this gap in its own words: *"a full Struct+Time tp
+re-sweep is a separate low-priority follow-up, not needed to uphold 'keep 2.0'"*. It is being promoted from
+low-priority to now only because the user asked the mechanism question this grid answers either way.
+**THE HONEST PRIOR, RECORDED BEFORE THE RUN: REJECT.** EXP-008's cut-winners mechanism says this system's expectancy
+lives in the tail of the winners, and EXP-024/025's banking arithmetic says taking profit earlier costs expectancy at
+this win rate. Both predict a lower TP loses. **A clean REJECT is the expected and fully valid outcome (rule 9), and it
+is the outcome that closes the user's question with evidence instead of instinct.** This pre-registration exists so
+that a lucky cell cannot be promoted after the fact.
+
+### 1. PART 1 — THE HOLDING-TIME DIAGNOSIS (a MEASUREMENT; it selects nothing)
+Reported at the baseline config on y1–y4: per `exit_reason`, the number of trades, median and p90 hold in BARS (H1, so
+bars = hours of market time) and in wall-clock HOURS (weekends included), each reason's share of trades, its share of
+total occupied book time, and its avgR/sumR; plus overall occupancy. Compared against the live paper tape
+(`trade_journal_paper_vps_latest.sqlite`) — which is a **stale local copy with n far below rule 6's 100-observation
+floor and is therefore DESCRIPTIVE ONLY and decides nothing**. Part 1 may not justify any config or `src/` change.
+
+### 2. ACCOUNT CONTEXT, WINDOWS, COST MODEL, CONVENTION (identical to EXP-022..029)
+Train y1 2021-07-22→2022-07-21, y2 2022-07-22→2023-07-21, y3 2023-07-22→2024-07-21; Val y4 2024-07-22→2025-07-21.
+$3,000 per-year anchored equity, `min_lot_risk_cap_pct` 1.5, `risk_per_trade_pct` 1.0, all-24h session, be/trail OFF
+(struct+time on), `swing_pivot_bars` 3, `shield.duplicate_signal_cooldown_hours` 4.0, complete cost model (slippage =
+min-1-spread, swap EXP-018 −53.2/+36.8, commission $0.00). Production path only: the real `run_backtest`, real
+`evaluate_council`, real `check_risk_voice`, real `Shield`, real Watchman; EXP-022's fast-path shim for speed.
+**CONVENTION DECLARED: C0 — news mechanisms OFF on both sides**, the log's universal baseline lineage, so every cell is
+directly comparable to the anchors 266/254/233/254 and to every prior tp row. **Declared limitation of that choice:**
+live runs mode A, whose news protection already shortens holds by banking +0.5R (the honest Test baseline: 77 news
+exits on ~309 records). A C0 sweep therefore measures the tp lever in isolation and slightly OVERSTATES how long live
+actually holds; it does not bias the tp COMPARISON, because the same overlay is absent from every cell. The
+full-parity EP path was considered and rejected for this experiment: it would move two mechanisms at once (a lower TP
+changes which trades are still open when a news window arrives), which is exactly what rule 3 forbids.
+**SCOPE: Train + Val ONLY. The Test year 2025-07-22 → 2026-07-21 is NOT touched under any outcome by this
+experiment** — `load_window` refuses `y5*` unconditionally and the harness has no `--allow-test` escape hatch.
+
+### 3. THE GRID, AND A STRUCTURAL BOUND READ FROM THE CODE BEFORE ANY RUN
+`order.tp_r_multiple` ∈ **{1.25, 1.5, 1.75, 2.0 (baseline)}**. Nothing else is swept.
+**1.25 is a MECHANICAL DEMONSTRATION CELL, NOT A CANDIDATE.** `shield/checkpoint.py` rule 1 blocks a plan iff
+`reward / stop_distance < min_rr`, and `shield.min_rr` is **1.5**; `council/order_construction.py` sets
+`take_profit = entry ± tp_r_multiple · stop_distance` with no rounding, so R:R **equals** `tp_r_multiple` identically.
+Therefore **every plan at tp < 1.5 is blocked by an existing Shield risk control** and the strategy is structurally
+infeasible below 1.5 unless `shield.min_rr` is ALSO lowered — a second parameter (rule 3) and a relaxation of a risk
+control, which this experiment will not do. The cell is run once so the fact enters the log as a measured zero.
+**1.5 sits exactly ON that boundary** and is exposed to float cancellation in `(entry + 1.5·sd) − entry`; gate G2
+quantifies this in pure arithmetic before the sweep and every cell reports its own `min_rr_blocked` count, so a
+confounded 1.5 cell is visible rather than silent. Spec bounds (rule 10): `tp_r_multiple` is `[adjustable]` (Appendix A
+§1.4) with no hard numeric bound; `shield.min_rr` 1.5 is Appendix A §2's control and is NOT touched.
+
+### 4. ACCEPTANCE CRITERIA (pre-registered; the standard bars, with the family's higher multiple-testing bar)
+A lower tp is RECOMMENDED over 2.0 iff ALL of:
+ (a) **Portfolio improvement on Train AND Val**, in PF and net$, vs the 2.0 baseline. Either split failing = REJECT.
+ (b) **> 1.8 SE** on the pooled avgR difference vs baseline, on Train AND on Val. The bar is 1.8, not the usual 1.6–1.7,
+     because rule 7's `sqrt(ln N)` at this family's honest cumulative N = 25 gives 1.79 (see §6). **Declared in advance:
+     no paired test is available** — a lower TP changes the exit of every trade it touches, so no entry is "the same
+     trade" across cells; the reported SE is the **unpaired** `sqrt(se_a² + se_b²)`, conservative for a REJECT and
+     demanding for an ADOPT, deliberately.
+ (c) **Per-year sign consistency**: the candidate must beat 2.0 in a majority of the three Train years and must not flip
+     any baseline-positive year to a loss. This is the bar that killed tp 2.5 in EXP-002 and it is applied symmetrically.
+ (d) **Plateau, rule 5, INTERIOR not edge**: the candidate's grid neighbours must be within ~15%. A candidate that is
+     best only at the edge of the feasible range (i.e. at 1.5, hard against the `min_rr` bound with no measurable
+     neighbour below it) cannot demonstrate an interior plateau and is REJECTED on that ground alone — the same
+     reasoning EXP-008 §6.2 used against a monotone-to-the-edge optimum.
+ (e) **Portfolio drawdown non-degradation**: maxDD% must not worsen materially in any window, and no window may exceed
+     the Gate-1 15% ceiling that the baseline does not already exceed. (Rule 8: the ceiling is read, never moved.)
+ (f) **Sample floors, rule 6**: every window ≥ 100 trades for any conclusion; each window's Gate-1 200-trade status is
+     reported (rule 8: that floor is not negotiable and is not touched).
+ (g) **THE MECHANISM CRITERION, specific to the user's question and reported REGARDLESS of the verdict**: for every
+     cell, the median/p90 hold per exit reason, the trade count, and the occupancy % are reported, so the answer to
+     "does a lower TP actually give shorter holds and more cycles, and what does it cost?" is quantified even on a
+     REJECT. A REJECT that shows "yes, holds shorten and cycles rise, and expectancy falls by X" is a complete answer.
+
+### 5. FIDELITY GATES — run and reported BEFORE any deciding number is read; any failure STOPS the experiment
+ G1 **C0 anchors, all four windows, at the baseline tp 2.0, with the Shield-counting probe installed**:
+    **266 / 254 / 233 / 254** trades, PF **1.0159 / 0.9949 / 1.2020 / 1.0961**, maxDD **14.4879 / 26.12 / 12.2659 /
+    9.9895%**, y4 net **+$352.60**. Because the probe subclasses the real `Shield`, G1 doubles as proof that the
+    instrumentation is behaviour-neutral.
+ G2 **the `min_rr` float-boundary probe**: pure arithmetic over realistic gold prices × stop distances, reproducing
+    `order_construction`'s expression and `shield`'s comparison, reporting the blocked fraction at each grid value.
+    This is what makes the 1.5 cell interpretable (or exposes it as confounded) before it is scored.
+
+### 6. RULE 7 — MULTIPLE-TESTING ACCOUNTING FOR THE "tp/pivot" FAMILY, CUMULATIVE ACROSS SESSIONS
+Distinct (value × context) cells ever evaluated for `tp_r_multiple`: EXP-002's **6** (ctx A: old engine, Watchman OFF,
+Risk Voice OFF, comm $7, unfloored spreads) + EXP-009's **5** in ctx B (Watchman ON with be/trail) — its 5 ctx-A
+re-runs reproduced EXP-002 to the cent and are confirmatory, not new bets — + the 2026-07-22 re-verification P2's **5**
+in ctx C (Watchman OFF at corrected costs) = **16**, the count EXP-009 §10 itself recorded, **+5 = 21** once P2's
+distinct context is counted honestly. EXP-030 adds **4** cells in ctx D (deployed Struct+Time @ $3,000), of which 2.0 is
+the baseline anchor and 1.25 is a structural demonstration, so **genuinely new candidate bets this pass = 2**.
+**Cumulative for the family = 25.** N = 25 > 20, so rule 7's edge inflation applies: required edge = 1 SE ×
+`sqrt(ln 25)` = **1.79 SE**, rounded to the **1.8 SE** bar in §4(b). The honest count for the next session is 25.
+**Test budget:** the tp family's one-touch Test allowance is **UNSPENT** (EXP-002 §7, EXP-009 §6/§9, re-verification
+P2 all preserved it; EXP-009 spent the *pivot_bars* family's separate budget on pivot4, not tp's). It stays unspent
+unless a candidate clears the FULL §4 (a)–(f) bar on Train AND Val — and per §0's recorded prior, that is not expected.
+It will not be spent to "confirm" a REJECT.
+
+### 7. WHAT CANNOT FOLLOW FROM THIS EXPERIMENT (binding)
+No `config/base.yaml` change and no `src/` change follows from any outcome of this session — a positive result would be
+a RECOMMENDATION for the user, exactly as EXP-003 / EXP-008 / EXP-009 were. No promotion/demotion gate, Auditor
+threshold or circuit-breaker limit is touched or proposed for change, including the Gate-1 PF 1.3 floor and the
+200-trade floor (rule 8). `shield.min_rr` is not lowered to make a sub-1.5 target feasible (rule 3 + it is a risk
+control). `max_positions_per_symbol` is not swept (rule 10). If the grid rejects, `order.tp_r_multiple` stays **2.0**
+and that is recorded as a fourth independent "the default is already fine" (rule 9).
+**AUDIT NOTE, recorded here so it is not lost and NOT run this session (rule 3: one mechanism, one experiment):**
+`order.sl_buffer_atr` (0.2) and `order.sl_min_atr` (0.8) have **never been swept by any experiment in this log** —
+grep-verified. `order.sl_max_atr` HAS been (EXP-022 §4(a): {2.5, 2.0, 1.5, 1.2, 1.0}, REJECT, 2.5 best in all three
+Train years). Stop geometry is the highest-impact untouched surface left, and it is also **high overfitting risk**:
+it moves R itself, so it rescales every other measured number in this log (every R, every PF, every prior verdict's
+comparison basis), it interacts directly with the min-lot floor (a tighter stop = a bigger affordable lot) and with
+`sl_max_atr`'s already-rejected tightening, and the family's honest count would start at ~5 with EXP-022's 5 sl_max
+cells already spent nearby. If it is ever run it must be a fresh pre-registration with its own budget and its own
+per-year bar, not an addendum to this one.
