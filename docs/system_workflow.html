@@ -348,7 +348,7 @@
       เขียนสำหรับผู้อ่านที่ไม่เคยเทรดมาก่อนก็อ่านเข้าใจได้
     </p>
     <div class="meta-row">
-      <span>อัปเดตล่าสุด: <strong>5 ส.ค. 2026</strong></span>
+      <span>อัปเดตล่าสุด: <strong>11 ส.ค. 2026</strong></span>
       <span>อ้างอิงค่าจาก: <strong>config/base.yaml</strong> (ปัจจุบัน)</span>
       <span>สัญลักษณ์ที่ถือปฏิบัติ: <strong class="pill adopted">ใช้งานจริง</strong> <strong class="pill pending">รอตัดสินใจ</strong> <strong class="pill rejected">ถูกปฏิเสธ</strong></span>
     </div>
@@ -615,6 +615,19 @@
         <dt>ผลลัพธ์</dt><dd>ค่าต่ำกว่า 2.0 ทำกำไรน้อยลงชัดเจน ค่าสูงกว่า 2.0 ดูดีในภาพรวมหลายปีรวมกัน แต่ล้มเหลวเมื่อแยกดูเป็นรายปี (โดยเฉพาะปี 2021–22 ที่ตลาดผันผวนหนัก) — ค่า 2.0 เดิมยังคงเป็นค่าเดียวที่แข็งแรงทุกปี</dd>
       </dl>
     </div>
+
+    <div class="history-item">
+      <div class="history-head">
+        <span class="pill rejected">ถูกปฏิเสธ</span>
+        <span class="history-exp">EXP-030 (11 ส.ค. 2026)</span>
+      </div>
+      <dl class="history-grid">
+        <dt>วัตถุประสงค์</dt><dd>ตอบคำถามผู้ใช้: &ldquo;ถือแต่ละไม้นานไป รอบเลยน้อย — ปรับให้ถือสั้นลง/เทรดหลายรอบขึ้นได้ไหม&rdquo; ทดสอบใน deployed context ที่ยังไม่มีคนอื่น sweep มาก่อน (Struct+Time Watchman, $3,000 equity, min-lot floor, commission $0, floored spreads)</dd>
+        <dt>ทดสอบ</dt><dd><code>tp_r_multiple</code> ∈ {1.25, 1.5, 1.75, 2.0} — 1.25 structural zero (Shield min_rr ≥ 1.5 blocks 100%); 1.5 & 1.75 candidates</dd>
+        <dt>ผลลัพธ์</dt><dd>ใช่จริง hold ลดลง (mean 17.2 → 13.9 bars ที่ tp 1.5), TP hits +30%, cycles +7% แต่ expectancy ตก (Train net +$815 → −$145 ที่ tp 1.5 / +$84 ที่ tp 1.75, t = +0.03 vs pre-registered 1.8 SE bar, ไม่มี interior plateau) และ y1 flips positive→losing — Trade-off ปฏิเสธ <strong>TP คงไว้ที่ 2.0</strong></dd>
+        <dt>สถานะ</dt><dd>❌ REJECTED — Test year NOT touched, tp-family one-touch budget UNSPENT</dd>
+      </dl>
+    </div>
   </section>
 
   <!-- ============================================================ -->
@@ -721,6 +734,18 @@
         <dt>ผล (full history)</dt><dd><code>Shield OFF (old)</code>: 1277 trades, PF 1.104, net $8,865, DD 28.92%, avgR 0.059 | <code>Shield ON (new)</code>: 1246 trades, PF 1.112, net $9,871, DD 29.66%, avgR 0.067</dd>
         <dt>ความหมาย</dt><dd>Shield เพิ่ม trades -2.4% (−31 ไม้) แต่ PF ขึ้นจาก 1.104 เป็น 1.112 (+0.008) ✅ Per-window: Train ขึ้น (+0.024), Val ลง (−0.031), Test เกือบเท่า (+0.002) — non-systematic sign, ภาพรวมกำไรเพิ่มขึ้น $1,006 — ทิศทางดีเลย (ไม่ใช่ที่กำไรลง)</dd>
         <dt>ผลกระทบต่อการตัดสินใจ</dt><dd><b>ไม่ต้อง retest</b> — EXP-008 (ปิด be/trail) ตัดสินด้วยส่วนต่าง PF 0.05–0.11 ซึ่งมากกว่า perturbation ของ Shield (±0.03) อย่างน้อย 3 เท่า ผลสรุปของ EXP-008 และ EXP-003/002/009 จึงยังยืนได้เหมือนเดิม</dd>
+      </dl>
+    </div>
+
+    <div class="history-item">
+      <div class="history-head">
+        <span class="pill neutral">แก้ไขแล้ว — latent protective</span>
+        <span class="history-exp">Shield rule 1 (min R:R) epsilon fix (11 ส.ค. 2026)</span>
+      </div>
+      <dl class="history-grid">
+        <dt>ปัญหา</dt><dd>TP ถูกสร้างจาก <code>entry ± tp_r_multiple × stop_distance</code> ดังนั้นการคำนวณ R:R กลับ (<code>reward / stop_distance</code>) เป็น float round-trip ของ tp_r_multiple — ถ้าวันใดตั้ง tp_r_multiple เท่ากับ min_rr พอดี IEEE-754 cancellation จะทำให้ค่าที่คำนวณได้ตกเป็น 1.4999...8 กับ stop distance ราวครึ่งหนึ่ง → การเทียบแบบ exact <strong>บล็อกสัญญาณ ~48% อย่างเงียบ ๆ</strong> (199–216 แผน/ปี วัดจาก cell tp=1.5 ของ EXP-030)</dd>
+        <dt>การแก้ไข</dt><dd>Commit <code>0f7518b</code>: rule 1 เทียบด้วย tolerance 1e-9 — เล็กกว่าส่วนต่าง R:R จริงราว 7 อันดับ จึงไม่มีทางปล่อยแผนที่ต่ำกว่าเกณฑ์จริงหลุด (มี regression test ประกบทั้งสองทิศ)</dd>
+        <dt>ผลกระทบ</dt><dd>Fix latent-protective เท่านั้น — config live (TP 2.0 vs min_rr 1.5) ยังห่างกันพอ ไม่มี IEEE-754 boundary issue → พฤติกรรมจริงไม่เปลี่ยน ค่าที่จะเปลี่ยนได้เมื่อ TP กับ min_rr ใกล้กว่านี้</dd>
       </dl>
     </div>
   </section>

@@ -93,6 +93,8 @@ Council มี 3 "เสียง" (voices) ที่ให้คะแนนส
 - **EXP-009** (2026-07-22): ทดสอบ tp ใหม่ด้วย Watchman modeling → **REJECTED อีกครั้ง** (ยืนยัน 2.0 ยังเป็นตัวเลือกที่ดีที่สุด)
 - **RE-VERIFICATION (P2, 2026-07-22):** หลังแก้ cost model (spread floor + commission $0), tp=2.0 ยังคงดีที่สุด — candidates 2.25/2.5 fail Y1 *harder* (Y1 PF 0.833→0.805 ที่ tp 2.25) — **การปฏิเสธนี้ RECONFIRMED** ไม่ใช่แค่ยืนยัน
 
+- **EXP-030** (2026-08-11): ทดสอบ `tp_r_multiple` {1.25, 1.5, 1.75, 2.0} ในบริบท deployed (Struct+Time Watchman, $3,000 equity, min-lot floor, commission $0, floored spreads) — ตอบคำถามผู้ใช้ "ถือแต่ละไม้นานไป/รอบเลยน้อย" → **REJECTED ทั้ง 1.5 และ 1.75**: ใช่จริง hold ลดลง (mean 17.2 → 13.9 bars), TP hits +30%, cycles +7% แต่ expectancy ตก (Train net +$815 → −$145 ที่ tp 1.5 / +$84 ที่ tp 1.75, t = +0.03 vs 1.8 SE bar, no interior plateau) และ y1 flips positive→losing; tp 1.25 structural zero (Shield `min_rr` 1.5 blocks 100%); Test year NOT touched, tp-family one-touch budget UNSPENT.
+
 - **NOTE (2026-07-23)**: Council scoring-formula component audit — การประเมิน Bull/Bear scoring formula ครั้งแรก (5 components/thresholds ไม่เคยถูก adjust ใน prior EXP)
   - **ผลการประเมิน:** `confluence` (+15) เป็น CONSTANT/DEAD (fires 100%, gold granularity 0.50 ≤ 0.5×ATR เสมอ), `momentum_macd` เป็น real positive discriminator, `trend_alignment` full-tier ดีที่สุด, `bull_threshold=70` เป็น non-monotone predictor (85+ highest-conviction signals ที่อ่อนที่สุด/"all-aligned=late in move"), no quality gradient ที่ justify adjustment. ไม่มี edge-positive action — confluence benign mis-specification, keep as-is
   - **Optional lead (ยังไม่pursued):** trend partial-tier (15pt) correlates with net-LOSING trades (−0.022R) → **tested in EXP-016, REJECTED**
@@ -169,6 +171,8 @@ Shield ตรวจสอบว่า **"ไม่ใช่​แค่​สั
 
 ### ที่มา/ประวัติ
 - ปกติใช้งาน (ไม่มี experiment ที่เปลี่ยน)
+
+- **NOTE (2026-08-11)**: Shield rule 1 (`min_rr`) epsilon fix (commit `0f7518b`) — TP ถูกสร้างจาก `entry ± tp_r_multiple × stop_distance` ดังนั้นการคำนวณ R:R กลับ (`reward / stop_distance`) เป็น float round-trip ของ `tp_r_multiple`; ถ้าวันใดตั้ง `tp_r_multiple` เท่ากับ `min_rr` พอดี IEEE-754 cancellation จะทำให้ค่าที่คำนวณได้ตกเป็น 1.4999...8 กับ stop distance ราวครึ่งหนึ่ง → การเทียบแบบ exact **บล็อกสัญญาณ ~48% อย่างเงียบ ๆ** (199–216 แผน/ปี วัดจาก cell tp=1.5 ของ EXP-030) — แก้เป็นเทียบด้วย tolerance 1e-9 (เล็กกว่าส่วนต่าง R:R จริงราว 7 อันดับ จึงไม่มีทางปล่อยแผนที่ต่ำกว่าเกณฑ์จริงหลุด) — เป็น latent fix: ที่ config ปัจจุบัน (tp 2.0 vs min_rr 1.5) พฤติกรรมไม่เปลี่ยนเลย แก้ไว้กันอนาคต
 
 ---
 
@@ -525,6 +529,6 @@ auditor:
 
 ---
 
-**Document Date:** 2026-08-04  
+**Document Date:** 2026-08-11  
 **Config Version:** `config/base.yaml` (post-EXP-003 session-gate change, post-EXP-008 Watchman breakeven/trail adoption, min-lot-risk-cap-pct: 1.5 adopted, Standard account cost model, news-modeling adopted)  
 **Last Major Change:** Daily report (Telegram + dashboard) now tracks avg SL overshoot past −1R (2026-08-04). News protection mechanisms modeled in backtest engine: Watchman lock-SL + Risk Voice entry blackout, both hardened in `run_backtest.py` with calendar snapshot from `data/historical/news_calendar_backtest.csv` (built via `scripts/build_backtest_calendar.py`). Dashboard moved on-demand via Telegram `/dashboard` command (30-min idle TTL). VPS ops: all tasks S4U + At-startup (staggered, honest ExecutionTimeLimits); "AutoTrade Watchdog" task DELETED (script remains for manual use); off-box backup guarantee via dev PC's daily `ops/pull_vps_backups.py` pull (Google Drive sync bonus-only). EXP-008 adoption confirmed 2026-07-22 (breakeven/trail disabled, structure-invalidation/time-stop kept).
