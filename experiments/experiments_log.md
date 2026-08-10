@@ -7123,7 +7123,7 @@ gate, Auditor threshold or circuit-breaker limit touched or proposed for change 
 ---
 
 ## EXP-030 2026-08-11 — `order.tp_r_multiple` DOWNWARD, and the HOLDING-TIME diagnosis behind it (CONTINUATION of the "tp/pivot" family: EXP-002 / EXP-009 / the 2026-07-22 cost re-verification P2)
-Status: PRE-REGISTERED (results pending). Everything from this line down to `### EXP-030 RESULTS` was written and
+Status: PART 1 MEASURED (median hold is 11-14 bars ~ half a trading day, NOT long; the time-stop bucket eats 24-28% of book time for ~0R/yr; trade count is NOT the binding constraint -- the honest Test baseline is 309 records vs the 200 floor and Gate-1 fails on PF, which is count-invariant). PART 2 **REJECTED** (tp 1.5 and 1.75 both fail every pre-registered bar: 0 of 3 Train years beaten, y1 flips positive->negative, best effect t=0.03 vs the 1.8 SE bar, no interior plateau, drawdown worse; tp 1.25 is a structural ZERO -- all plans blocked by shield.min_rr 1.5). The mechanism the user proposed is REAL and quantified (holds -19%, TP hits +23-30%, win rate +3-5pp, cycles +7%) and it LOSES expectancy. NO config change, NO src/ change, Test year NOT touched, tp-family one-touch budget still UNSPENT. See `### EXP-030 RESULTS` below. Originally: PRE-REGISTERED (results pending). Everything from this line down to `### EXP-030 RESULTS` was written and
 COMMITTED, together with a results-free `experiments/exp030_tp_downward_harness.py`, **before any hold-time,
 sweep or pooled number existed**; only the RESULTS section and this Status line are added afterwards.
 
@@ -7273,3 +7273,189 @@ comparison basis), it interacts directly with the min-lot floor (a tighter stop 
 `sl_max_atr`'s already-rejected tightening, and the family's honest count would start at ~5 with EXP-022's 5 sl_max
 cells already spent nearby. If it is ever run it must be a fresh pre-registration with its own budget and its own
 per-year bar, not an addendum to this one.
+
+### EXP-030 RESULTS (run 2026-08-11) — PART 1: MEASURED. PART 2: **REJECT** (`order.tp_r_multiple` stays 2.0), and the rejection is the ANSWER to the user's question, not a dodge.
+**Headline.** The user's mechanism is REAL and is now quantified: lowering the take-profit target does exactly what
+they expected — median hold falls **11–14 → 10–12 bars** (mean **16.7–18.2 → 13.7–14.5**), take-profit exits get
+**~30% faster** (median 17–19 → 11–14 bars), the number of TP hits rises **+23–30%** (74–79 → 95–100 per year), the win
+rate rises **+3–5pp** (33.9–40.8% → 39.7–42.9%), trade count rises **+4–11%** and slot occupancy falls **72–75% →
+62–65%**. And it **costs money in 4 of 4 windows at tp 1.5 and 3 of 4 at tp 1.75**: pooled Train net **+$815 → −$145
+(1.5) / +$84 (1.75)**, and the only cell that beats baseline anywhere is tp 1.75 on the Validation year alone
+(+$416 vs +$353) — a Train/Val ranking INVERSION with a sign flip in y1, the exact overfit signature EXP-020 and
+EXP-022 §4(a) were rejected for, at **t = 0.03** against a pre-registered **1.8 SE** bar. Cheaper cycles, worse cycles.
+`config/base.yaml` UNCHANGED, `src/` UNCHANGED, **Test year NOT touched — the tp family's one-touch budget is still
+UNSPENT.**
+Raw output: `experiments/exp030_fidelity_out.txt` (G1/G2), `experiments/exp030_sweep_out.txt` (the grid, all four
+windows), `experiments/exp030_pool_out.txt` (pooled), `experiments/exp030_livetape_out.txt` (Part 1's live comparison).
+Harness `experiments/exp030_tp_downward_harness.py`. Dev PC, `.venv` (Python 3.12.10). C0 convention as declared in §2.
+
+FIDELITY GATES — both run and reported BEFORE any deciding number was read:
+ G1 **PASS, all four windows, with the Shield-counting probe installed**: **266 / 254 / 233 / 254** trades,
+    PF **1.0159 / 0.9949 / 1.2020 / 1.0961**, maxDD **14.4879 / 26.1200 / 12.2659 / 9.9895%**, y4 net **+$352.60** —
+    this log's universal C0 baseline to the cent, so the probe is behaviour-neutral. The probe's cooldown-block counts
+    (43 / 24 / 20 / 38) also reproduce EXP-029 §3's independently-measured cooldown bars exactly.
+ G2 **PASS, and it changed the shape of the experiment before it was scored.** Pure arithmetic over 2,560
+    price × stop-distance probes per grid value, reproducing `order_construction`'s expression and `shield`'s
+    comparison: tp **1.25 → 100.0%** of plans below `min_rr`, tp **1.5 → 47.97%**, tp **1.75 → 0%**, tp **2.0 → 0%**.
+    So the pre-registered structural bound is confirmed, and the 1.5 cell's confound is confirmed and sized in advance.
+
+### 1. PART 1 — THE HOLDING-TIME REALITY AT THE DEPLOYED CONFIG (tp 2.0, C0). A MEASUREMENT; it selects nothing.
+Hold in BARS (H1 ⇒ bars = hours of market time) and in wall-clock HOURS (weekend gaps included). `%occ` = that exit
+reason's share of all occupied book time.
+```
+window          ALL: n   medB p90B  medH p90H   occupancy
+y1 2021-22         266     11   44    13   62   4441/5926 = 74.9%
+y2 2022-23         254     11   44    13   62   4288/5917 = 72.5%
+y3 2023-24         233     14   46    16   57   4249/5894 = 72.1%
+y4 VAL 2024-25     254     13   40    15   61   4244/5913 = 71.8%
+
+per exit reason (n | %trades | medB | p90B | medH | totBars | %occ | avgR | sumR)
+y1  stop_loss      143  53.8%   8   30    8   1791  40.3%  -1.030  -147.3
+    take_profit     79  29.7%  11   42   12   1423  32.0%  +1.969  +155.5
+    time_stop       36  13.5%  40   51   59   1207  27.2%  +0.037    +1.4
+    struct_inval     8   3.0%   0    9    0     20   0.5%  -0.690    -5.5
+y2  take_profit     74  29.1%  17   47   19   1610  37.5%  +1.977  +146.3
+    stop_loss      141  55.5%   8   27    8   1566  36.5%  -1.016  -143.3
+    time_stop       28  11.0%  44   54   62   1012  23.6%  -0.050    -1.4
+    struct_inval    10   3.9%  11   28   12     90   2.1%  -0.829    -8.3
+y3  take_profit     77  33.0%  18   44   21   1728  40.7%  +1.968  +151.5
+    stop_loss      118  50.6%   7   30    8   1353  31.8%  -1.016  -119.9
+    time_stop       36  15.5%  44   54   57   1167  27.5%  +0.009    +0.3
+    struct_inval     2   0.9%   1    1    1      1   0.0%  -0.755    -1.5
+y4  take_profit     77  30.3%  19   40   21   1688  39.8%  +1.960  +150.9
+    stop_loss      132  52.0%   8   27    8   1452  34.2%  -1.011  -133.4
+    time_stop       36  14.2%  30   51   56   1082  25.5%  -0.031    -1.1
+    struct_inval     8   3.1%   1    9    1     15   0.4%  -0.513    -4.1
+```
+**Reading it honestly, in the order that matters:**
+ (1) **The typical trade is NOT long. The median hold is 11–14 bars ≈ half a trading day**, and the p90 is 40–46 bars
+     (~2 trading days). "We hold each trade too long" is not true of the median trade.
+ (2) **The book's time is split roughly in thirds, and only one third pays.** Winners occupy 32–41% of occupied time and
+     deliver ALL of the gross profit (+$146 to +$156 in R terms per year). Losers occupy 32–40% and are the FASTEST
+     bucket (median 7–8 bars) — the system is already cutting losers quickly, which is the good half of the user's
+     instinct and it is already implemented. **The time-stop bucket occupies 23.6–27.5% of all book time for a total
+     contribution of −1.4 to +1.4R per YEAR, i.e. approximately zero.** That is the one genuinely "too-long" bucket:
+     28–36 trades a year, median 30–44 bars (56–62 wall-clock hours) each, paying nothing.
+ (3) **Trade count is NOT the binding constraint anywhere it matters.** The honest Test baseline scores **309 records
+     (233–309 positions) against the Gate-1 floor of 200** — the count criterion PASSES with room. Gate 1 fails on
+     **profit factor (1.1116 vs 1.30)**, and PF is a RATIO: it is count-invariant. Doubling the number of cycles at the
+     same per-trade edge moves PF by exactly nothing. **More cycles cannot fix what is failing.** (Rule 8: the floor
+     and the PF gate are read here, never moved.)
+ (4) **Live comparison (DESCRIPTIVE ONLY — n = 11, far below rule 6's 100 floor; a stale local copy of the VPS journal,
+     2026-07-22 → 2026-08-03).** Live median hold **9.85 h**, mean 18.1 h, p90 56.8 h, max 57.5 h. Per exit:
+     stop_loss n=3 median 2.1 h; news_protection n=4 median 11.1 h (avgR +0.589); structure_invalidation n=2 median
+     12.5 h; time_stop n=1 57.5 h. **The live tape is if anything SHORTER than the backtest's 13–16 h median**, and
+     4 of its 11 exits (36%) are news protection banking ~+0.5R — i.e. **live already sells while green far more often
+     than the backtest does**, and EXP-024/the honest Test baseline price that habit at 32–44% of per-trade expectancy.
+     No claim is made from n = 11; it is reported because the user's impression comes from watching this tape.
+
+### 2. PART 2 — THE SWEEP (C0, $3,000 per-year anchored, complete cost model, commission $0)
+```
+window          tp     trades   PF      net$     maxDD%   avgR     pf_ex5  win%   medB  meanB  occ%   TPn medB(TP)
+y1 2021-22      1.25        0   —          —        —       —        —       —      —     —      —     —    —   (all 2,734 plans blocked by shield.min_rr)
+                1.5       277  0.9822   -63.86  15.4833  -0.0035  0.9225  41.5     10   13.8  64.7   100   11
+                1.75      276  0.9749   -97.16  13.4130  -0.0074  0.9101  39.1     10   15.6  72.6    90   12
+                2.0*      266  1.0159   +64.07  14.4879  +0.0153  0.9408  37.2     11   16.7  74.9    79   11
+y2 2022-23      1.25        0   —          —        —       —        —       —      —     —      —     —    —
+                1.5       277  0.9166  -334.55  22.0234  -0.0400  0.8590  39.7     10   13.7  64.1    98   12
+                1.75      275  0.9257  -331.10  28.9668  -0.0636  0.8593  36.0     11   15.3  70.9    84   15
+                2.0*      254  0.9949   -22.38  26.1200  -0.0254  0.9166  33.9     11   16.9  72.5    74   17
+y3 2023-24      1.25        0   —          —        —       —        —       —      —     —      —     —    —
+                1.5       256  1.0657  +253.78  20.0800  +0.0322  0.9952  41.8     10   14.2  61.9    95   12
+                1.75      256  1.1300  +511.92  12.0745  +0.0811  1.0505  42.2     11   16.2  70.3    89   15
+                2.0*      233  1.2020  +773.25  12.2659  +0.1305  1.1030  40.8     14   18.2  72.1    77   18
+y4 VAL 24-25    1.25        0   —          —        —       —        —       —      —     —      —     —    —
+                1.5       266  1.0294  +106.04  12.5420  +0.0287  0.9366  42.9     12   14.5  65.1   100   14
+                1.75      272  1.1058  +416.44  11.7479  +0.0542  1.0122  39.7     12   15.0  69.2    93   16
+                2.0*      254  1.0961  +352.60   9.9895  +0.0505  0.9873  37.4     13   16.7  71.8    77   19
+(* baseline. medB/meanB = median/mean hold in bars; occ% = share of book bars occupied; TPn = take-profit exits.)
+
+POOLED           tp     trades   net$     avgR ± SE          vs baseline (unpaired)   shared entries  occ%   medB
+TRAIN (y1-y3)   1.5       810  -144.63   -0.0047 ± 0.0408   -0.0419 ± 0.0634 (t -0.66)     42.5%      63.6   10.0
+                1.75      807   +83.66   +0.0015 ± 0.0439   -0.0357 ± 0.0654 (t -0.55)     79.3%      71.3   10.7
+                2.0*      753  +814.94   +0.0372 ± 0.0485          —                        100%      73.2   12.0
+VAL (y4)        1.5       266  +106.04   +0.0287 ± 0.0712   -0.0218 ± 0.1088 (t -0.20)     38.3%      65.1   12.0
+                1.75      272  +416.44   +0.0542 ± 0.0758   +0.0037 ± 0.1119 (t +0.03)     75.7%      69.2   12.0
+                2.0*      254  +352.60   +0.0505 ± 0.0823          —                        100%      71.8   13.0
+```
+**The 1.25 cell, as pre-registered: a measured ZERO, not an assertion.** 2,734 / 2,578 / 2,430 / 2,650 plans — every
+single one — blocked by `shield.min_rr`. The strategy is structurally infeasible below R:R 1.5 and no amount of tuning
+changes that without relaxing a risk control, which this experiment declined to do (rule 3 + §7).
+**The 1.5 cell is CONFOUNDED exactly as G2 predicted, and the size is measured**: `min_rr` blocked **216 / 201 / 210 /
+199** of **524 / 513 / 484 / 494** Shield checks = **~41%** of all plan evaluations, purely because
+`(entry + 1.5·sd) − entry` lands a hair below `1.5·sd` in floating point. Its 38–43% shared-entry rate with baseline
+(vs 1.75's 76–79%) is the same fact seen from the other side: **that cell is composition-dominated and is not a clean
+measurement of "tp = 1.5"**. It is scored below anyway — it loses on both splits regardless — but no weight is placed
+on it, and nothing is inferred from it about a hypothetical clean 1.5.
+
+### 3. SCORED AGAINST THE PRE-REGISTERED §4 BARS
+| # | criterion | tp 1.5 | tp 1.75 |
+|---|---|---|---|
+| (a) | improvement on Train AND Val, PF and net$ | **FAIL** both splits (Train −$960 vs baseline, Val −$247, PF worse in 4/4 windows) | **FAIL** — Train net +$84 vs +$815 and PF worse in **all three** Train years; only Val improves |
+| (b) | **> 1.8 SE** on Train AND Val | **FAIL** (t −0.66 / −0.20, both negative) | **FAIL, decisively** — Train t **−0.55**, Val t **+0.03**. The best number in the entire grid is 3% of one standard error |
+| (c) | per-year sign consistency | **FAIL** — 0 of 3 Train years beaten; flips y1 from **+$64 to −$64** | **FAIL** — 0 of 3 Train years beaten; flips y1 from **+$64 to −$97**, i.e. turns a baseline-positive year into a loss (the bar that killed tp 2.5 in EXP-002, applied symmetrically) |
+| (d) | plateau, rule 5, INTERIOR | **FAIL** — it IS the edge of the feasible range (`min_rr` bound), it has no measurable neighbour below, and it is confounded | **FAIL** — the response is monotone in tp across the whole feasible range in y1/y2/y3 (1.5 < 1.75 < 2.0 on net in y3; 2.0 best in all three), so the grid's own trend points AWAY from the tested direction, back at 2.0 and above. Not an interior optimum in any window |
+| (e) | drawdown non-degradation | **FAIL** — y1 **15.48%** (the baseline's 14.49% is under the Gate-1 15% ceiling; this cell is over it), y3 20.08% vs 12.27%, y4 12.54% vs 9.99% | **FAIL** — y2 **28.97%** vs 26.12%, y4 11.75% vs 9.99% (y1 13.41% is better; 1 of 4) |
+| (f) | sample floors (rule 6 / Gate-1 200) | PASS — 256–277 per window, all ≥ 200 | PASS — 256–276 per window, all ≥ 200 |
+| (g) | **mechanism reported regardless of verdict** | **DONE — see §4.** | **DONE — see §4.** |
+**Nothing clears anything. The verdict does not depend on a close call.**
+**THE TEMPTATION, NAMED SO IT CANNOT BE QUIETLY INDULGED LATER.** tp 1.75 on the Validation year looks like a winner:
+PF 1.1058 > 1.0961, net +$416 > +$353, 272 trades > 254, `pf_ex5` 1.0122 > 0.9873 (it even flips y4's top-5 test from
+fail to pass), maxDD 11.75% vs 9.99% the only blemish. A shopper would adopt it and write a nice paragraph about
+"more cycles, better top-5 robustness". It is NOT adopted because: it is beaten by the baseline in **all three** Train
+years, it turns y1 from profitable to losing, its Train effect is **negative** at t −0.55, its Val effect is **+0.03
+SE** against a 1.8 SE bar, and the whole pattern — bad on Train, good on Val — is the Train/Val ranking inversion that
+this log has already rejected twice by name (EXP-020's regime filter, EXP-022 §4(a)'s `sl_max_atr` 2.0). One
+validation year is not evidence; it is the thing the Train split exists to check against.
+
+### 4. THE MECHANISM CRITERION §4(g) — the user's question answered numerically, on a REJECT
+Baseline (tp 2.0) → tp 1.75 → tp 1.5, pooled over the four windows:
+ * **Holds DO shorten**: median 12–13 → 10.7–12 → 10–12 bars; mean **17.2 → 15.7 → 13.9** (Train). The take-profit
+   bucket, which is where the target actually bites, shortens hardest: median **17–19 → 12–16 → 11–14 bars**.
+ * **Cycles DO rise, but far less than the freed time suggests**: trades 753 → 807 → 810 (Train, **+7.2% / +7.6%**),
+   254 → 272 → 266 (Val). Occupancy falls **73.2% → 71.3% → 63.6%** (Train). At tp 1.5 the slot is freed for ~570 extra
+   bars per year and that buys only ~**+11 trades**: the constraint that binds next is Council supply and Risk Voice,
+   not the slot — precisely EXP-029 Part A's finding, now confirmed from the exit side.
+ * **Hit rate DOES rise**: win rate 33.9–40.8% → 36.0–42.2% → 39.7–42.9%; TP exits per year 74–79 → 84–93 → 95–100.
+ * **And expectancy falls**: avgR **+0.0372 → +0.0015 → −0.0047** (Train). The arithmetic is the whole story and it is
+   EXP-002's, EXP-008's and EXP-025's arithmetic in one line: at a ~37% base hit rate, cutting the reward from 2.0R to
+   1.75R needs the hit rate to rise from 37% to ~42% just to break even, and it only rises to ~39–40%. The extra
+   winners are cheap ones; the winners that were about to run to 2R are the ones being sold. **Same mechanism as
+   EXP-008's breakeven/trail cut-the-winners finding, arriving through a different door.**
+ * **And drawdown rises**, because more, smaller winners against unchanged −1R losers means a longer losing sequence is
+   survivable only with a bigger buffer: y3 maxDD 12.27% → 20.08% at tp 1.5.
+
+### 5. ESCALATION (a code observation, NOT a change, NOT a recommendation to change anything today)
+`shield/checkpoint.py` rule 1 compares `reward/stop_distance < min_rr` with no epsilon. Because
+`order_construction` computes `take_profit = entry ± tp_r · stop_distance` and the comparison recovers the ratio by
+subtraction, **a config with `tp_r_multiple` exactly equal to `shield.min_rr` silently rejects roughly 4 in 10 valid
+signals** for a pure floating-point reason — measured here at 199–216 blocks per year, and G2 puts the arithmetic rate
+at 48%. This affects LIVE identically (same module, same expression), it is invisible in any log line except the
+Shield block reason, and it is a landmine for any future experiment that touches either key. It is REPORTED, not
+fixed: no `src/` change follows from a tuning session (§7), and today's config (`tp` 2.0 vs `min_rr` 1.5) is nowhere
+near the boundary, so nothing is at risk right now. Flagged for the main session to decide.
+
+### 6. VERDICT — **REJECT. `order.tp_r_multiple` stays 2.0.**
+This is the **fourth independent rejection of a lower TP** (EXP-002 §5.3, EXP-009 §8.1/§8.2, the 2026-07-22
+re-verification P2, and now EXP-030), and the first one in the DEPLOYED context — which was the only thing left open.
+The direction is now closed at four different cost models, three different Watchman configurations, two account sizes
+and two engines. Combined with the closed levers listed in §0, **every mechanical route to "shorter holds / more
+cycles" available in this system has now been measured, and all of them either lose expectancy or add negative-
+expectancy cycles.** Per rules 5, 7 and 9: the default is on the plateau, and the honest answer to the user is that
+the premise is half-right (the mechanism works exactly as they think) and the conclusion is wrong (it costs money).
+**Test budget: NOT spent. The "tp/pivot" family's one-touch Test allowance remains UNSPENT**, as it has been since
+EXP-002 — no candidate came close to earning it, and spending it to decorate a REJECT would be exactly the fishing
+rule 2 forbids. `config/base.yaml` UNCHANGED, `src/` UNCHANGED, no promotion/demotion gate, Auditor threshold or
+circuit-breaker limit touched or proposed for change (rule 8). `shield.min_rr` NOT lowered (rule 3 + risk control).
+`max_positions_per_symbol` NOT swept (rule 10).
+
+### 7. RULE COMPLIANCE
+Rule 3: one mechanism (`tp_r_multiple`); the stop-geometry audit in §7 of the pre-registration is recorded and NOT run.
+Rule 5: plateau checked and FAILED for both candidates — one is an infeasible-range edge cell, the other is monotone
+back toward the baseline. Rule 6: every scored window is 256–277 trades (≥100, and ≥ the Gate-1 200); the 1.25 cell is
+reported as a structural ZERO, not extrapolated; the live tape (n = 11) is labelled DESCRIPTIVE ONLY and decides
+nothing. Rule 7: family "tp/pivot", cumulative **25** (2 genuinely new candidate bets this pass); the 1.8 SE bar was
+set BEFORE the run and the best cell reached 0.03 SE. Rule 9: a negative result, logged with the same rigour as a
+positive one. Rule 10: `tp_r_multiple` is `[adjustable]` with no hard bound; the effective lower bound found here is a
+CODE bound (`shield.min_rr`), respected rather than relaxed. **Test year 2025-07-22 → 2026-07-21 NOT touched by any run
+in this experiment.**
