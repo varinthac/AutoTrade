@@ -84,6 +84,38 @@ def test_rule1_min_rr_blocks_when_reward_risk_below_minimum():
     assert "R:R" in decision.min_rr_reason
 
 
+def test_rule1_exact_min_rr_float_round_trip_is_not_blocked():
+    """EXP-030 (2026-08-11) escalation: TP is constructed as
+    entry + tp_r_multiple * stop_distance, so rule 1's `reward /
+    stop_distance` is a float round-trip of tp_r_multiple. With
+    tp_r_multiple set EQUAL to min_rr, IEEE-754 cancellation makes that
+    ratio land at 1.4999999999999998 for ~half of real stop distances,
+    and the pre-epsilon exact comparison silently blocked ~48% of plans
+    (199-216/year measured). A plan constructed AT the minimum must pass.
+    stop_distance=13.947694280899182 is a verified cancellation case:
+    (1.5 * sd) / sd < 1.5 exactly."""
+    sd = 13.947694280899182
+    entry = 4000.0
+    plan = _plan(entry=entry, stop_loss=entry - sd, take_profit=entry + 1.5 * sd)
+    assert (1.5 * sd) / sd < 1.5  # the raw float defect this test pins
+
+    decision = _check(_shield(), plan=plan)
+
+    _assert_only(decision, None)
+
+
+def test_rule1_genuinely_below_min_rr_still_blocked_despite_epsilon():
+    """The 1e-9 tolerance must not admit a plan that is genuinely below
+    the minimum by a real margin (here R:R = 1.49)."""
+    sd = 10.0
+    entry = 4000.0
+    plan = _plan(entry=entry, stop_loss=entry - sd, take_profit=entry + 1.49 * sd)
+
+    decision = _check(_shield(), plan=plan)
+
+    _assert_only(decision, "min_rr_blocked")
+
+
 def test_rule2_correlation_blocks_same_direction_correlated_open_position():
     open_positions = [OpenPositionInfo(symbol="EURUSD", direction="BUY", risk_pct=0.5)]
     decision = _check(

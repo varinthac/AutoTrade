@@ -38,6 +38,10 @@ from autotrade.council.order_construction import OrderPlan
 from autotrade.shield.correlation import get_correlation
 
 
+# Rule 1's float tolerance -- see the comment at its use site in `check()`.
+_MIN_RR_EPSILON = 1e-9
+
+
 @dataclass(frozen=True)
 class ShieldConfig:
     """`config/base.yaml`'s `shield:` block (trading_system_summary_v2.md
@@ -159,10 +163,17 @@ class Shield:
         clock: Clock,
     ) -> ShieldDecision:
         # Rule 1: minimum R:R, computed directly from the OrderPlan's
-        # already-fixed entry/TP/stop_distance.
+        # already-fixed entry/TP/stop_distance. The tolerance exists because
+        # TP is constructed as entry +/- tp_r_multiple * stop_distance, so
+        # `reward / stop_distance` is a float round-trip of tp_r_multiple --
+        # EXP-030 (2026-08-11) measured that with tp_r_multiple set EQUAL to
+        # min_rr the exact comparison silently blocked ~48% of plans
+        # (199-216/year) on nothing but IEEE-754 cancellation. 1e-9 is ~7
+        # orders of magnitude below any real R:R difference and cannot mask
+        # a genuinely-below-minimum plan.
         reward = abs(order_plan.take_profit - order_plan.entry)
         rr = reward / order_plan.stop_distance if order_plan.stop_distance > 0 else 0.0
-        min_rr_blocked = rr < self._min_rr
+        min_rr_blocked = rr < self._min_rr - _MIN_RR_EPSILON
         min_rr_reason = (
             f"R:R {rr:.2f} below minimum {self._min_rr}" if min_rr_blocked else None
         )

@@ -4,7 +4,7 @@ This document provides a comprehensive list of all 1573 test cases in the AutoTr
 
 ## Overview
 
-- **Total Test Count**: 1586 (including all parametrized variants)
+- **Total Test Count**: 1588 (including all parametrized variants)
 - **Test Files**: ~59 files across `tests/unit/` subdirectories
 - **How to Regenerate**: Run `pytest --collect-only -q` from the repo root
 
@@ -63,9 +63,9 @@ This document provides a comprehensive list of all 1573 test cases in the AutoTr
 | Risk | test_circuit_breaker.py | 32 |
 | | test_sizing.py | 20 |
 | **Risk Subtotal** | | **52** |
-| Shield | test_checkpoint.py | 20 |
+| Shield | test_checkpoint.py | 22 |
 | | test_correlation.py | 4 |
-| **Shield Subtotal** | | **24** |
+| **Shield Subtotal** | | **26** |
 | Store | test_journal.py | 19 |
 | | test_models.py | 3 |
 | **Store Subtotal** | | **22** |
@@ -111,7 +111,7 @@ This document provides a comprehensive list of all 1573 test cases in the AutoTr
 | | test_symbols.py | 7 |
 | **Scripts & CLI Subtotal** | | **468** |
 | | | |
-| **GRAND TOTAL** | | **1586** |
+| **GRAND TOTAL** | | **1588** |
 
 ---
 
@@ -1157,6 +1157,8 @@ This document provides a comprehensive list of all 1573 test cases in the AutoTr
 
 - test_clean_state_is_approved
 - test_rule1_min_rr_blocks_when_reward_risk_below_minimum
+- test_rule1_exact_min_rr_float_round_trip_is_not_blocked
+- test_rule1_genuinely_below_min_rr_still_blocked_despite_epsilon
 - test_rule2_correlation_blocks_same_direction_correlated_open_position
 - test_rule2_correlation_does_not_block_opposite_direction
 - test_rule3_max_per_symbol_blocks_second_position_same_symbol
