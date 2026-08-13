@@ -7461,9 +7461,20 @@ CODE bound (`shield.min_rr`), respected rather than relaxed. **Test year 2025-07
 in this experiment.**
 
 ## EXP-031 2026-08-13 — STRUCTURE-INVALIDATION TRIGGER GEOMETRY: should the structure exit fire EARLIER, LATER, or exactly where it fires today? (CONTINUATION of the "loss-cutting exit" family: EXP-017)
-Status: **PRE-REGISTERED (results pending).** Everything from this line down to `### EXP-031 RESULTS` was written and
+Status: **REJECTED** (the structure trigger stays exactly where it is; `structure_buffer_atr` is NOT added to the
+codebase). All fidelity gates PASSED including G2's trade-for-trade zero-buffer identity in all four windows. PART 1
+MEASURED and it REVERSES the motivating premise: of the 28 structure exits in y1-y4, **26 (92.9%) would have hit the
+stop anyway a median of ONE bar later** and only 2 (7.1%) would have reached the 2R target -- the exit already fires
+near the end of its runway, banking a mean +0.112R (t 0.76). The GRID fails every pre-registered bar: b=0 is the
+maximum of the Train surface in both net$ and avgR, no cell beats it on Train, the only Val-positive cell (+0.25) is a
+Train/Val inversion, best |t| anywhere is 0.26 vs the 1.6 SE bar, and firing earlier reproduces EXP-017's mechanism
+exactly (28 -> 403 structure exits, take-profit exits 307 -> 279). Two by-products worth the log: the rule is already
+INERT on 62.5-68.1% of position-bars (the stop sits above the trigger), and EXP-008's keep-structure verdict is
+RECONFIRMED in the deployed context at +$199.06 over four windows. NO config change, NO `src/` change, Test year NOT
+touched, the family's one-touch Test budget still UNSPENT. See `### EXP-031 RESULTS` below. Originally:
+PRE-REGISTERED (results pending). Everything from this line down to `### EXP-031 RESULTS` was written and
 COMMITTED, together with a results-free `experiments/exp031_structure_buffer_harness.py`, **before any sweep, census
-or pooled number existed**; only the RESULTS section and this Status line may be added afterwards.
+or pooled number existed**; only the RESULTS section and this Status line are added afterwards.
 
 ### 0. THE USER'S QUESTION, THE TRIGGER EVENT, AND WHAT IS ALREADY CLOSED
 Trigger: live paper trade **id=22 / ticket 1856157412** — XAUUSD BUY, entered 2026-08-12 18:00:02 @ 4421.84, closed
@@ -7612,3 +7623,120 @@ trigger; entry, stop, take-profit, lot size and R are bit-identical to the basel
 why the cells are comparable at all. The audit remains unopened and still requires its own pre-registration.
 If the grid rejects, the structure trigger stays exactly where it is and that is recorded as another independent "the
 default is already fine" (rule 9).
+
+### EXP-031 RESULTS (run 2026-08-13) — **REJECT the whole grid** (the structure trigger stays exactly where it is), and the rejection ANSWERS the user's question rather than deflecting it.
+**Headline.** The user's hypothesis was that the structure exit fires too late — that a −0.96R loss means the rule let a
+loser bleed. **It is the opposite: the rule already fires near the very end of its runway.** Of the 28 structure exits
+the baseline took across y1–y4, **26 (92.9%) would have hit the stop anyway, a median of ONE bar later**; only 2 (7.1%,
+both in y4) would have run to the 2R target. The exit banks a mean **+0.112R** versus leaving the trade alone — real,
+but small and not significant (SE 0.147, t 0.76) — and there is no room below it to bank more, because the stop is only
+~0.2 ATR away. Moving the trigger earlier does reduce the loss per exit exactly as predicted, and it destroys the
+saving while cutting winners: **b=0 is the maximum of the Train grid in BOTH net$ and avgR**, and every other cell is
+worse. `structure_buffer_atr` stays absent from the codebase.
+
+**GATES (all four windows, all PASS; the sweep was only read after these).**
+G1 anchors reproduced with the wrapper installed at b=0: **266 / 254 / 233 / 254** trades, PF **1.0159 / 0.9949 /
+1.2020 / 1.0961**, maxDD **14.4879 / 26.12 / 12.2659 / 9.9895%**, y4 net **+$352.60** — every window `match: True`.
+G2 zero-buffer identity: **`byte_identical: true` in all four windows** — the unwrapped production `run_backtest` and
+the wrapper at b=0 produce the same trades compared field-by-field, so the buffer injection is behaviour-neutral at 0
+and the legacy-`entry_swing_index` / `entry_swing_level` equivalence is proven rather than asserted.
+G3 stop geometry reproduced the pre-registered numbers to every digit (median gap 0.20 ATR, max 0.70, min −1.50; dead
+41.2% at b=−0.1, 94.9% at b=−0.5; 39.24% already dead at b=0).
+
+**PART 1 — THE PER-TRADE COUNTERFACTUAL CENSUS (pooled n = 28; below rule 6's 100 floor, DESCRIPTIVE ONLY).**
+| | y1 | y2 | y3 | y4 VAL | pooled |
+|---|---|---|---|---|---|
+| structure exits / trades | 8 / 266 | 10 / 254 | **2 / 233** | 8 / 254 | 28 / 1007 |
+| share of trades | 3.0% | 3.9% | 0.9% | 3.1% | 2.8% |
+| mean R saved by exiting | **+0.322** | **+0.209** | +0.256 | **−0.256** | **+0.112** |
+Outcome if the trade had been left alone: **`stop_loss` 26 (92.9%), median 1 bar after the exit** · `take_profit` 2
+(7.1%, both y4) · `still_open_at_horizon` **0**. Mean realised R **−0.6917** vs mean counterfactual R **−0.8037**.
+26 exits helped, 2 hurt. The two that hurt are the entire reason y4's census is negative — and y4 is also the only
+window where an "earlier" cell looks good (see the inversion below), i.e. **one coincidence viewed from two angles, not
+two pieces of evidence.**
+
+**THE SWEEP (7 cells × 4 windows; b=0 is the baseline, OFF is the reference anchor).**
+| b | Train net$ | Val net$ | struct exits (4yr) | TP exits (4yr) | Train avgR | t vs b=0 (Train / Val) |
+|---|---|---|---|---|---|---|
+| OFF | 549.25 | 419.23 | 0 | 308 | .0234 | −0.202 / +0.068 |
+| −0.5 | 561.47 | 343.93 | 3 | 307 | .0238 | −0.195 / −0.013 |
+| −0.1 | 670.26 | 394.37 | 18 | 307 | .0317 | −0.080 / +0.029 |
+| **0.0 (baseline)** | **814.94** | 352.60 | 28 | 307 | **.0372** | — |
+| +0.25 | 722.46 | **545.99** | 79 | 306 | .0341 | −0.047 / +0.260 |
+| +0.5 | 573.24 | 325.76 | 178 | 294 | .0241 | −0.198 / −0.063 |
+| +1.0 | 406.24 | 185.55 | 403 | 279 | .0218 | −0.247 / −0.156 |
+**No cell beats the baseline on Train, in either net$ or avgR.** The single cell that beats it anywhere is b=+0.25 on
+the Validation year alone (545.99 vs 352.60) while losing all three Train years — a Train/Val ranking INVERSION, the
+same overfit signature EXP-020 and EXP-030 both rejected on.
+
+**§4 CRITERIA, ONE BY ONE.**
+ (a) **Improvement on Train AND Val — REJECT, every cell.** Every cell's Train net$ is below 814.94. b=+0.25 passes on
+     Val and fails all three Train years; "either split failing = REJECT" was pre-registered.
+ (b) **> 1.6 SE — REJECT, every cell.** Largest |t| anywhere: **0.247** on Train (negative) and **0.260** on Val. The
+     grid does not approach the bar; the pooled differences are indistinguishable from zero.
+ (c) **Per-year sign consistency — REJECT, every cell.** Train years beaten: −0.5 → 0/3, −0.1 → 0/3, +0.25 → 0/3,
+     +1.0 → 0/3, +0.5 → 1/3 (y2 only). **b=+1.0 also flips y1 from +64.07 to −56.47**, the outright disqualifier that
+     killed tp 2.5 in EXP-002 and X0.7/Y4 in EXP-017.
+ (d) **Interior plateau, rule 5 — REJECT, every cell.** On Train the surface falls away monotonically in BOTH
+     directions from b=0, i.e. **the baseline itself is the peak**. b=+0.25's Val result is 35–40% above both its
+     neighbours (0.0 → 352.60, 0.5 → 325.76): a sharp isolated spike. b=+1.0 is an endpoint. b=−0.5 is a dead cell
+     (below).
+ (e) **Drawdown non-degradation — PASS only for b=+0.25** (13.44 / 24.96 / 11.71 / 9.69, better in all four windows).
+     **FAIL for b=+0.5** (y1 14.49 → **16.68**, crossing the Gate-1 15% ceiling the baseline does not cross; y3 12.27 →
+     16.32) and **b=+1.0** (y1 17.14, y3 14.92, y4 12.74). Passing (e) alone rescues nothing — (a)–(d) are conjunctive.
+ (f) **Sample floors — PASS.** Every window × cell is 233–296 trades, clearing both the 100 floor and the Gate-1 200.
+     The structure-exit SUB-population (28 pooled at baseline) does not, which is why Part 1 is labelled descriptive.
+ (g) **MECHANISM, reported regardless of verdict — the user's question, quantified.** Firing earlier does exactly what
+     they expected to the per-exit loss, and the saving evaporates as it does:
+     | b | structure exits | mean realised R per exit | **mean R saved by exiting** | of those, would have reached TP |
+     |---|---|---|---|---|
+     | 0.0 | 28 | −0.692 | **+0.112** | 7.1% |
+     | +0.25 | 79 | −0.650 | +0.026 | 11.4% |
+     | +0.5 | 178 | −0.597 | **−0.020** | 14.6% |
+     | +1.0 | 403 | −0.438 | +0.008 | **18.9%** |
+     Each exit gets cheaper (−0.692 → −0.438R) and there are **14× more of them** (28 → 403), while take-profit exits
+     fall 307 → 279. **This is EXP-017's mechanism reproduced on a different lever**: the rule converts trades that
+     would have recovered into realised losses, and the arithmetic of "smaller loss × many more losses" is negative.
+
+**TWO NEW MEASURED FACTS WORTH THE LOG, neither of which was the question asked.**
+1. **The structure rule is already inert about two-thirds of the time.** Empirical `trigger_beyond_sl_pct` at b=0 is
+   **62.5–68.1%** per window: on that share of position-bars the trigger already sits at or below the stop, so the stop
+   fires first and the rule cannot act. G3's pure-geometry estimate was 39.2%; the empirical rate is much higher
+   because `sl_max_atr` 2.5 binds more often on real swing distances than on a uniform probe grid. This has never been
+   measured before and it explains the bucket's small size (0.9–3.9% of trades) without any appeal to market regime.
+2. **EXP-008's structure-invalidation verdict RECONFIRMED in the deployed context** (a free by-product of carrying the
+   OFF anchor): b=0 minus OFF = **+20.86 / +203.63 / +41.20 / −66.63 = +$199.06** over four windows, PF up in y1/y2/y3
+   and down in y4. Same sign, same shape and the same y2-is-where-it-earns-its-keep structure as EXP-008's original
+   +121 / +374 / +14 / −118 = +$392, at roughly half the magnitude — as expected at $3,000 anchored equity with the
+   min-lot floor rather than EXP-008's $10k. **Keeping the mechanism remains correct; only its price tag is updated.**
+3. **The code-read bound in §3 was exactly right.** b=−0.5 produced 0 / 0 / 1 / 2 structure exits with
+   `trigger_beyond_sl_pct` 99.0–99.8%, and its y1/y2 results are **identical to the OFF cell to the cent** (43.21 /
+   −226.01). The demonstration cell demonstrated what it was run to demonstrate; its own census (n=3) is meaningless
+   and is not read.
+
+**VERDICT: REJECT all six non-baseline cells.** The structure trigger stays where it is. `config/base.yaml`
+UNCHANGED, `src/` UNCHANGED — and note this experiment could not have produced a config change even on a pass, because
+the parameter does not exist in production (§7). No promotion/demotion gate, Auditor threshold or circuit-breaker
+limit touched or proposed for change (rule 8). `order.sl_buffer_atr` / `sl_min_atr` / `sl_max_atr` NOT swept — the
+EXP-030 §7 stop-geometry audit remains unopened (§7's boundary held). **Test budget: NOT spent**; the "loss-cutting
+exit" family's one-touch Test allowance remains UNSPENT and its honest cumulative count is **13**.
+
+**THE ANSWER TO THE USER, IN ONE PARAGRAPH.** Trade id=22 lost 0.96R because the market moved 0.96R against it, not
+because an exit was slow: the stop was 41.90 points away and the structure trigger fired 3.57 points above it, banking
+0.085R. Across four years of history that is exactly what this mechanism does — it takes a loss that was, 93% of the
+time, one bar away from being taken anyway, and the +0.112R it saves is worth having but is not where the strategy's
+money is. Making it fire earlier turns 28 exits into 403, cuts 29 additional trades that would have reached the 2R
+target, and costs $409 of Train net. The honest prior recorded in §0 before the run — REJECT — was correct, for the
+mechanism reason EXP-017 recorded three weeks earlier.
+
+### EXP-031 RULE COMPLIANCE
+Rule 3: one mechanism (the structure trigger level); the stop-geometry audit is cited and NOT run. Rule 5: plateau
+checked and FAILED for every candidate — the Train surface peaks AT the baseline and falls monotonically in both
+directions; the one Val-positive cell is a sharp isolated spike. Rule 6: every scored window is 233–296 trades (≥100
+and ≥ the Gate-1 200); the 28-exit census sub-population and the live tape (n=3) are both labelled DESCRIPTIVE ONLY and
+decide nothing; b=−0.5 is reported as a structural near-zero, not extrapolated. Rule 7: family "loss-cutting exit",
+cumulative **13** (5 genuinely new bets this pass); the 1.6 SE bar was set BEFORE the run and the best cell reached
+0.26. Rule 9: a negative result, logged with the same rigour as a positive one, and it is the third independent
+"the default is already fine" for this exit stack. Rule 10: nothing in the grid is a spec-bounded quantity, and
+`sl_buffer_atr` / `sl_min_atr` / `sl_max_atr` / `shield.min_rr` / `max_positions_per_symbol` were all read and none
+moved. **Test year 2025-07-22 → 2026-07-21 NOT touched by any run in this experiment.**

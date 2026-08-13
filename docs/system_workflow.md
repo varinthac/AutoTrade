@@ -257,11 +257,12 @@ lot_size = risk_amount / (stop_distance × point_value)
   - ทั้ง 3 วิธี**เห็นตรงกัน**ว่า "ปิด breakeven/trail อย่างเดียว (คง pivot_bars=3)" ดีที่สุด — เช่นที่ equity $50,000: PF 1.18→**1.24**, net $13,357→**$17,060**
   - "ทำทั้งคู่พร้อมกัน" (ปิด be/trail **และ** เปลี่ยน pivot_bars=4) **ไม่เคยดีกว่า** ปิด be/trail อย่างเดียวเลยสักวิธี — สรุปว่า pivot_bars=4 (EXP-009) ถูกจูนไว้ตอน Watchman ยังพังอยู่ ไม่ได้เพิ่มคุณค่าอะไรอีกหลัง Watchman ถูกแก้แล้ว
 
-- **EXP-031** (2026-08-13): **PRE-REGISTERED — ยังไม่ได้รัน** (`experiments/experiments_log.md` EXP-031 + `experiments/exp031_structure_buffer_harness.py`) — เกิดจากไม้จริง id=22 (BUY XAUUSD ปิดด้วย `structure_invalidation` ที่ −0.9638R) และคำถามผู้ใช้ว่า "มันควรออกก่อนที่จะขาดทุนขนาดนี้ไหม"
-  - **สิ่งที่ทดสอบ:** `structure_buffer_atr` (b) — เลื่อนจุด trigger ของ structure invalidation เป็นหน่วย ATR: b>0 = ออกเร็วขึ้น, b=0 = พฤติกรรมปัจจุบันเป๊ะ, b<0 = ออกช้าลง, OFF = reference anchor. Grid {OFF, −0.5, −0.1, 0.0, +0.25, +0.5, +1.0}, Train+Val เท่านั้น (Test ไม่แตะ)
-  - **สิ่งที่ปิดไปแล้วและไม่เปิดใหม่:** ON/OFF วัดแล้วโดย EXP-008 (+$392 = net-beneficial), การตัดไม้ขาดทุนเร็วด้วยกฎ floating-R วัดแล้วโดย EXP-017 (REJECT ทั้ง 6 cells — "ตัดไม้ที่กำลังจะฟื้น")
-  - **ข้อค้นพบจากการอ่านโค้ดก่อนรัน:** structure exit **ขาดทุนเสมอโดยนิยาม** (trigger level อยู่ระหว่าง SL กับ entry) — avgR ติดลบของ bucket นี้จึงไม่ใช่หลักฐานว่ากลไกพัง; และทิศ "ออกช้าลง" มีที่ว่างแค่ ~0.2 ATR ก่อนชน SL (`sl_buffer_atr` 0.2) → b ≤ −0.2 เป็น structural zero
-  - **Prior ที่บันทึกไว้ก่อนรัน: REJECT** (คาดว่า b=0 อยู่รอด)
+- **EXP-031** (2026-08-13): ทดสอบ `structure_buffer_atr` — เลื่อนจุด trigger ของ structure invalidation {OFF, −0.5, −0.1, 0.0, +0.25, +0.5, +1.0} ATR ตอบคำถามผู้ใช้จากไม้จริง id=22 (ปิดที่ −0.9638R) ว่า "ควรออกเร็วขึ้นไหม" → **REJECTED ทั้งกริด, b=0 (ค่าปัจจุบัน) รอด**
+  - **Part 1 census กลับด้านสมมติฐาน:** จาก 28 structure exits ใน y1–y4 มี **26 ไม้ (92.9%) จะโดน SL อยู่ดี ช้ากว่าเดิม median แค่ 1 แท่ง**, มีแค่ 2 ไม้ (7.1%) ที่จะวิ่งถึง TP 2R → กลไกนี้ **ยิงเกือบสุดทางอยู่แล้ว** ประหยัดเฉลี่ย +0.112R (t 0.76)
+  - **ออกเร็วขึ้น = กลไกเดียวกับที่ฆ่า EXP-017:** ขาดทุนต่อไม้ถูกลงจริง (−0.692R → −0.438R ที่ b=1.0) แต่จำนวน structure exits พุ่ง 28 → **403** และ take_profit หายไป 307 → 279; Train net$ ตกจาก **814.94** (b=0 = จุดสูงสุดของกริด) เหลือ 406.24
+  - **ตกทุกเกณฑ์ (a)(b)(c)(d)**: ไม่มี cell ไหนชนะ baseline บน Train เลย, |t| สูงสุด 0.26 เทียบบาร์ 1.6 SE, b=+0.25 ชนะเฉพาะ Val = Train/Val inversion (overfit signature), b=+1.0 พลิก y1 จาก +64.07 เป็น −56.47
+  - **ผลพลอยได้ 2 ข้อ:** (1) structure rule **ตายอยู่แล้ว 62.5–68.1% ของ position-bars** (SL อยู่เหนือ trigger — ไม่เคยวัดมาก่อน อธิบายว่าทำไม bucket นี้เล็กแค่ 0.9–3.9% ของไม้) (2) **EXP-008 ยืนยันซ้ำในบริบท deployed**: structure ON − OFF = **+$199.06** ใน 4 หน้าต่าง (รูปแบบเดียวกับ +$392 เดิม ขนาดเล็กลงตาม equity $3,000)
+  - Test year ไม่แตะ, budget ของ family "loss-cutting exit" ยังไม่ถูกใช้ (cumulative N = 13), ไม่มี config/`src/` change
 
 **สรุป Watchman:**
 - **ปัจจุบัน (live): `breakeven_enabled: false`, `trail_enabled: false`** ✅ **ADOPTED 2026-07-22** — structure-invalidation และ time-stop ยังทำงานตามปกติ
