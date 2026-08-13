@@ -261,6 +261,14 @@ tbody tr:hover { background: var(--accent-soft); }
   font-weight: 700;
 }
 
+/* Optional third line under a stat's value (trades.html's P/L cards use it
+   to say WHAT the number covers -- filtered range vs. live). */
+.stat-card .sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 0.2rem;
+}
+
 .detail-list {
   background: var(--surface);
   border: 1px solid var(--border);

@@ -8,7 +8,7 @@ import hmac
 import json
 import time
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -236,6 +236,75 @@ def test_trades_page_shows_unavailable_message_and_returns_200_when_positions_un
     assert "Open positions unavailable" in resp.get_data(as_text=True)
 
 
+# --- Total P/L summary on /trades ------------------------------------------
+
+
+def _position(ticket, profit):
+    return views.OpenPositionRow(
+        ticket=ticket, symbol="XAUUSD", direction="BUY", volume=0.1, price_open=2400.0,
+        price_current=2410.0, sl=2390.0, tp=2420.0, profit=profit,
+    )
+
+
+def test_trades_shows_total_realised_and_floating_pnl(db_path, monkeypatch):
+    _record_trade(db_path, net_pnl=98.0, broker_ticket=1)
+    _record_trade(db_path, net_pnl=-30.5, broker_ticket=2, exit_time=datetime(2026, 7, 19, 11, 0))
+    monkeypatch.setattr(
+        dashboard_app, "get_open_positions_display", lambda: [_position(3, 12.25)],
+    )
+    client = create_app(db_path=db_path).test_client()
+    body = client.get("/trades").get_data(as_text=True)
+
+    assert "Total P/L" in body
+    assert "79.75" in body  # 98.0 - 30.5 + 12.25
+    assert "67.5" in body   # realised only
+    assert "12.25" in body  # floating only
+
+
+def test_total_pnl_covers_every_trade_in_range_not_just_the_visible_page(db_path, monkeypatch):
+    # One more than TRADES_PER_PAGE, so page 1 renders 50 rows while the
+    # headline must still account for all 51.
+    for i in range(views.TRADES_PER_PAGE + 1):
+        _record_trade(
+            db_path, net_pnl=1.0, broker_ticket=i + 1,
+            exit_time=datetime(2026, 7, 19, 9, 0) + timedelta(minutes=i),
+        )
+    monkeypatch.setattr(dashboard_app, "get_open_positions_display", lambda: [])
+    client = create_app(db_path=db_path).test_client()
+    body = client.get("/trades").get_data(as_text=True)
+
+    assert "51.0" in body
+    assert "51 closed trades in range" in body
+
+
+def test_total_pnl_respects_the_date_filter(db_path, monkeypatch):
+    _record_trade(db_path, net_pnl=100.0, broker_ticket=1, exit_time=datetime(2026, 7, 19, 10, 0))
+    _record_trade(db_path, net_pnl=7.0, broker_ticket=2, exit_time=datetime(2026, 7, 20, 10, 0))
+    monkeypatch.setattr(dashboard_app, "get_open_positions_display", lambda: [])
+    client = create_app(db_path=db_path).test_client()
+
+    body = client.get("/trades?start=2026-07-20&end=2026-07-20").get_data(as_text=True)
+
+    assert "7.0" in body
+    assert "1 closed trade in range" in body
+    assert "107.0" not in body
+
+
+def test_total_pnl_reads_unavailable_not_zero_when_mt5_unreachable(db_path, monkeypatch):
+    # `None` from get_open_positions_display() means "MT5 unreachable", not
+    # "no open positions" -- a total silently missing its floating term would
+    # understate reality, so the total goes n/a while realised stays shown.
+    _record_trade(db_path, net_pnl=98.0, broker_ticket=1)
+    monkeypatch.setattr(dashboard_app, "get_open_positions_display", lambda: None)
+    client = create_app(db_path=db_path).test_client()
+    resp = client.get("/trades")
+    body = resp.get_data(as_text=True)
+
+    assert resp.status_code == 200
+    assert "n/a" in body
+    assert "98.0" in body
+
+
 # --- /trades/export --------------------------------------------------------
 
 
@@ -460,6 +529,32 @@ def test_sort_open_positions_sorts_by_ticket_ascending():
     ]
     sorted_rows = views.sort_open_positions(unsorted_rows)
     assert [r.ticket for r in sorted_rows] == [1, 3]
+
+
+class _FakeClosedTrade:
+    def __init__(self, net_pnl):
+        self.net_pnl = net_pnl
+
+
+def test_summarise_pnl_adds_realised_and_floating():
+    totals = views.summarise_pnl(
+        [_FakeClosedTrade(98.0), _FakeClosedTrade(-30.5)], [_position(1, 12.25), _position(2, -2.25)],
+    )
+    assert totals.realised == 67.5
+    assert totals.floating == 10.0
+    assert totals.total == 77.5
+
+
+def test_summarise_pnl_floating_and_total_are_none_when_positions_unavailable():
+    totals = views.summarise_pnl([_FakeClosedTrade(98.0)], None)
+    assert totals.realised == 98.0
+    assert totals.floating is None
+    assert totals.total is None
+
+
+def test_summarise_pnl_zero_not_none_for_genuinely_empty_inputs():
+    totals = views.summarise_pnl([], [])
+    assert (totals.realised, totals.floating, totals.total) == (0.0, 0.0, 0.0)
 
 
 def test_paginate_slices_by_page():

@@ -165,6 +165,39 @@ def sort_open_positions(positions: list[OpenPositionRow]) -> list[OpenPositionRo
     return sorted(positions, key=lambda p: p.ticket)
 
 
+@dataclass(frozen=True)
+class PnlTotals:
+    """Header summary for the /trades page: what the operator has actually
+    made or lost, without adding up a 50-row page by eye.
+
+    `realised` covers EVERY closed trade matching the page's current date
+    filter, not just the rows on the visible page -- a per-page total would
+    change meaning as you paged, which is the opposite of what a headline
+    number is for. `floating` is the live unrealised P&L of the currently
+    open positions, which has no date axis at all (it is always "right now",
+    regardless of the filter).
+
+    `floating`/`total` are `None` exactly when `get_open_positions_display()`
+    returned `None`, i.e. MT5 is unreachable -- that same "unavailable is not
+    zero" distinction `positions.py` documents. Adding up a total while one
+    of its two terms is unknown would silently understate it, so the total
+    goes unavailable with it; `realised` is DB-only and stays truthful either
+    way."""
+    realised: float
+    floating: float | None
+    total: float | None
+
+
+def summarise_pnl(
+    trades: list[TradeRecord], open_positions: list[OpenPositionRow] | None,
+) -> PnlTotals:
+    realised = float(sum(t.net_pnl for t in trades))
+    if open_positions is None:
+        return PnlTotals(realised=realised, floating=None, total=None)
+    floating = float(sum(p.profit for p in open_positions))
+    return PnlTotals(realised=realised, floating=floating, total=realised + floating)
+
+
 def paginate(trades: list[TradeRecord], page: int, per_page: int = TRADES_PER_PAGE) -> list[TradeRecord]:
     """Slices an already-fetched list in Python -- `store/journal.py` has no
     `limit`/`offset` param today and this dashboard should NOT add one; if

@@ -1,10 +1,10 @@
 # AutoTrade Test Cases Reference
 
-This document provides a comprehensive list of all 1573 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
+This document provides a comprehensive list of all 1580 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
 
 ## Overview
 
-- **Total Test Count**: 1588 (including all parametrized variants)
+- **Total Test Count**: 1595 (including all parametrized variants)
 - **Test Files**: ~59 files across `tests/unit/` subdirectories
 - **How to Regenerate**: Run `pytest --collect-only -q` from the repo root
 
@@ -39,10 +39,10 @@ This document provides a comprehensive list of all 1573 test cases in the AutoTr
 | | test_scoring.py | 25 |
 | | test_trivial_signal.py | 6 |
 | **Council Subtotal** | | **174** |
-| Dashboard | test_app.py | 56 |
+| Dashboard | test_app.py | 63 |
 | | test_positions.py | 6 |
 | | test_webapp_auth.py | 20 |
-| **Dashboard Subtotal** | | **82** |
+| **Dashboard Subtotal** | | **89** |
 | Execution | test_demo_adapter.py | 92 |
 | | test_noop_adapter.py | 8 |
 | **Execution Subtotal** | | **100** |
@@ -563,6 +563,10 @@ This document provides a comprehensive list of all 1573 test cases in the AutoTr
 - test_trades_page_shows_open_positions_when_available
 - test_trades_page_shows_no_open_positions_message_for_empty_list
 - test_trades_page_shows_unavailable_message_and_returns_200_when_positions_unavailable
+- test_trades_shows_total_realised_and_floating_pnl
+- test_total_pnl_covers_every_trade_in_range_not_just_the_visible_page
+- test_total_pnl_respects_the_date_filter
+- test_total_pnl_reads_unavailable_not_zero_when_mt5_unreachable
 - test_trades_export_returns_valid_xlsx_with_seeded_trade_values
 - test_trades_export_respects_date_range_filter
 - test_trades_export_empty_db_returns_valid_header_only_xlsx
@@ -581,6 +585,9 @@ This document provides a comprehensive list of all 1573 test cases in the AutoTr
 - test_to_open_position_row_buy_with_positive_pnl
 - test_to_open_position_row_sell_with_negative_pnl
 - test_sort_open_positions_sorts_by_ticket_ascending
+- test_summarise_pnl_adds_realised_and_floating
+- test_summarise_pnl_floating_and_total_are_none_when_positions_unavailable
+- test_summarise_pnl_zero_not_none_for_genuinely_empty_inputs
 - test_paginate_slices_by_page
 - test_paginate_clamps_below_page_one
 - test_parse_date_param_none_and_valid

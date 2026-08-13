@@ -8,6 +8,37 @@
   <button type="submit">Filter</button>
   <a class="export-link" href="{{ url_for('trades_export', start=start_param, end=end_param) }}">Export to Excel</a>
 </form>
+{# Totals span the whole filtered range, not just this page -- see
+   views.PnlTotals. Floating (and therefore the total) reads "unavailable"
+   rather than 0 when MT5 is unreachable, same distinction the open-positions
+   table below draws. #}
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="label">Total P/L</div>
+    {% if totals.total is not none %}
+    <div class="value {{ 'pnl-positive' if totals.total > 0 else ('pnl-negative' if totals.total < 0 else '') }}">{{ totals.total | round(2) }}</div>
+    <div class="sub">Closed + floating</div>
+    {% else %}
+    <div class="value">n/a</div>
+    <div class="sub">Needs MT5 for floating P&amp;L</div>
+    {% endif %}
+  </div>
+  <div class="stat-card">
+    <div class="label">Realised P/L</div>
+    <div class="value {{ 'pnl-positive' if totals.realised > 0 else ('pnl-negative' if totals.realised < 0 else '') }}">{{ totals.realised | round(2) }}</div>
+    <div class="sub">{{ total_count }} closed trade{{ "s" if total_count != 1 else "" }} in range</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Floating P/L</div>
+    {% if totals.floating is not none %}
+    <div class="value {{ 'pnl-positive' if totals.floating > 0 else ('pnl-negative' if totals.floating < 0 else '') }}">{{ totals.floating | round(2) }}</div>
+    <div class="sub">{{ open_positions | length }} open position{{ "s" if (open_positions | length) != 1 else "" }} (live)</div>
+    {% else %}
+    <div class="value">n/a</div>
+    <div class="sub">MT5 not reachable</div>
+    {% endif %}
+  </div>
+</div>
 <h2>Open positions</h2>
 {% if open_positions is none %}
 <div class="card empty-state">

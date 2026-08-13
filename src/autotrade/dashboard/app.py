@@ -180,9 +180,14 @@ def create_app(db_path: Path | None = None, on_request: Callable[[], None] | Non
         rows = [views.to_trade_row(t) for t in views.paginate(all_trades, page)]
         open_positions = get_open_positions_display()
 
+        # Computed over `all_trades` (the whole filtered range), never
+        # `rows` (one page) -- see views.PnlTotals' own docstring.
+        totals = views.summarise_pnl(all_trades, open_positions)
+
         return render_template(
             "trades.html",
             rows=rows,
+            totals=totals,
             page=page,
             has_prev=page > 1,
             has_next=page * views.TRADES_PER_PAGE < len(all_trades),
