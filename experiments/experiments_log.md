@@ -5657,6 +5657,19 @@ moving the bar.
      row it contributes is dated 2026-08, i.e. **outside the Test window entirely** — it cannot affect either number.
 
 ### TASK-1 RESULTS (run 2026-08-04) — OUTCOME: MEASURED. The deployed config **FAILS its own Gate-1 promotion floor on the Test year in BOTH arms**, and charging the real news-protection cost makes the failure WIDER, not narrower: PF **1.1903 -> 1.0845** (floor 1.30), net **+$845.29 -> +$429.27** (-49%), and `profit_factor_excluding_top_5` **1.0666 -> 0.9866**, i.e. a SECOND Gate-1 criterion flips from pass to fail. NO config change, NO `src/` change, NO gate touched.
+> ⚠️ **THE A@real ROW BELOW IS SUPERSEDED — DO NOT CITE IT (added 2026-08-13).** Every `A@real` number in this
+> section (292 trades / PF 1.0845 / +$429.27 / DD 13.8509 / pf_ex5 0.9866 / 59 news exits) was measured with
+> EXP-027's defect 1 present, and was re-measured the SAME DAY with the fixed engine under the same authorised
+> measurement touch. **The current honest Test baseline is `A@real CORRECTED`: 309 trades / PF 1.1116 / +$574.44 /
+> DD 14.57 / avgR 0.0802 / pf_ex5 1.0095 / 77 news exits** — see `### AMENDMENT 2026-08-04 (same day) to the HONEST
+> TEST BASELINE` further down this file (immediately above `## EXP-028`). Two consequences of the correction that
+> this section states wrongly if read on its own: **Gate 1 now fails on ONE criterion, not two** (pf_ex5 1.0095
+> PASSES; the "no longer profitable without its 5 best trades" sentence in §2 below is RETRACTED), and news
+> protection's Test-year cost is **-$271 (~32% of mode-C net), not -$416 (~49%)**. The mode **C** anchor row (228 /
+> 1.1903 / +$845.29 / 12.3886 / 1.0666) is UNCHANGED by the fix and remains citable. The superseded numbers are
+> deliberately left in place rather than edited away — this log is append-only so that what was believed at each
+> point, and why it changed, both stay readable (2026-08-13: this banner exists because a reader DID cite the stale
+> row as current).
 Raw output: `experiments/task1_test_out.txt` (gitignored). Driver: `experiments/task1_test_baseline_driver.py`.
 Envelopes (the real `auditor/promotion.py` input): `data/db/backtest_reports/XAUUSD_TASK1_y5_TEST_2025-26_{C,A}.json`.
 Dev PC, `.venv` (Python 3.12.10). Calendar built this session by `scripts/build_backtest_calendar.py`:
@@ -5679,8 +5692,12 @@ ANCHOR / FIDELITY (all passed BEFORE the A@real number was read; the y4 pair pas
 ```
 arm                        trades    PF     net$    maxDD%   avgR    pf_ex5   winRate  news_protection exits
 C  (news OFF, the anchor)     228  1.1903  +845.29  12.3886  0.1227  1.0666    0.4211    0
-A@real (news ON, HONEST)      292  1.0845  +429.27  13.8509  0.0686  0.9866    0.4692   59
-delta A - C                   +64  -0.1058  -416.02  +1.4623 -0.0541 -0.0800  +0.0481  +59
+A@real (news ON, HONEST)      292  1.0845  +429.27  13.8509  0.0686  0.9866    0.4692   59   <-- SUPERSEDED
+delta A - C                   +64  -0.1058  -416.02  +1.4623 -0.0541 -0.0800  +0.0481  +59  <-- SUPERSEDED
+
+CURRENT (see the AMENDMENT below; same measurement touch, post-defect-fix engine):
+A@real CORRECTED              309  1.1116  +574.44  14.57    0.0802  1.0095    --       77
+delta A - C                   +81  -0.0787  -270.85  +2.18   -0.0425 -0.0571   --      +77
 ```
 Reading the trade-count row honestly: the engine records a genuine partial close as its own `ClosedTrade`, so A@real's
 292 records = positions + partial-close records, and the number of POSITIONS is therefore between **233 and 292**
@@ -5698,18 +5715,22 @@ hard-fail flags. Both runs cleared every hard-fail flag (`is_out_of_sample` true
 held-out; `cost_model_complete` true; `risk_voice_modeled`/`watchman_exits_modeled`/`shield_modeled` all true), so
 both were evaluated on the four real criteria:
 ```
-criterion                        C (news OFF)              A@real (HONEST)
-profit_factor          >= 1.3    1.1903   FAIL             1.0845   FAIL
-max_drawdown_pct       <= 15.0   12.3886  pass             13.8509  pass
-trade_count            >= 200    228      pass             292      pass
-profit_factor_ex_top5  >  1.0    1.0666   pass             0.9866   FAIL
-GATE 1                           FAILED                    FAILED (on TWO criteria)
+criterion                        C (news OFF)              A@real (HONEST)      A@real CORRECTED (CURRENT)
+profit_factor          >= 1.3    1.1903   FAIL             1.0845   FAIL        1.1116   FAIL
+max_drawdown_pct       <= 15.0   12.3886  pass             13.8509  pass        14.57    pass
+trade_count            >= 200    228      pass             292      pass        309      pass
+profit_factor_ex_top5  >  1.0    1.0666   pass             0.9866   FAIL        1.0095   pass
+GATE 1                           FAILED                    FAILED (SUPERSEDED)  FAILED (on ONE criterion: PF)
 ```
 **THE VERDICT SENTENCE, stated plainly as pre-registered: the currently deployed strategy DOES NOT pass its own
 Backtest -> Paper promotion floor on the held-out Test year — not before charging the news-protection cost, and by a
-wider margin after.** The distance to the PF floor roughly doubles (-0.110 -> -0.216), and the top-5 dependency test
+wider margin after.** ~~The distance to the PF floor roughly doubles (-0.110 -> -0.216), and the top-5 dependency test
 flips: with the 5 best trades removed the honest run is **no longer profitable** (0.9866 < 1.0), which is precisely the
-"does this edge survive without its luckiest handful of trades" question Appendix A §5.2 asks. Rule 8: no threshold was
+"does this edge survive without its luckiest handful of trades" question Appendix A §5.2 asks.~~
+**[RETRACTED 2026-08-04 by the AMENDMENT below; struck through 2026-08-13.]** On the corrected measurement the PF gap
+widens by less (-0.110 -> -0.188) and the top-5 test does NOT flip: pf_ex5 1.0095 > 1.0, i.e. the honest run still
+survives removing its five best trades. **The headline verdict sentence itself is unchanged — Gate 1 still FAILS —
+but it now fails on PF alone.** Rule 8: no threshold was
 touched, and none is proposed for change. The gate does not move; the strategy would have to.
 
 ### 3. HOW THIS RELATES TO THE PREVIOUSLY MEASURED PARITY GAP (consistency check, no new claim)
@@ -6471,6 +6492,9 @@ ANCHOR STATUS after the fix (post-fix rows, `exp027` harness conventions):
   present (protection under-fires ~7-19% of affected trades), so the honest Test PF 1.0845 modestly UNDER-charges mode
   A's true cost. Re-measuring the Test baseline with the fixed engine is a USER decision (it would be a correction of
   the same authorised measurement touch, not a new one) — deliberately not taken unilaterally.
+  **[UPDATE, same day: the user DID authorise it — see the AMENDMENT immediately below. The Test baseline was
+  re-measured (PF 1.0845 -> 1.1116) and this paragraph's "not re-run here" applies only to EXP-026's arms, which
+  remain measured with defect 1 present. The honest Test baseline is no longer affected.]**
 
 ### AMENDMENT 2026-08-04 (same day) to the HONEST TEST BASELINE — re-measured with the post-defect-fix engine (user-authorised correction of the SAME measurement touch, not a new touch)
 The original Task-1 A@real row was produced with EXP-027's defect 1 present (the +0.5R float boundary under-firing
@@ -6488,6 +6512,21 @@ under the 15% ceiling by 0.43pp, and news protection's Test-year cost is −$271
 otherwise have retraced — firing MORE was net-positive here, unlike the Train-side picture. Gate thresholds untouched
 (rule 8). Driver got a one-line compat fix (`risk_voice_news_modeled=False` in its envelope call — the flag postdates
 the driver; both Task-1 arms are defined as protection-only).
+
+**WHERE THE SUPERSEDED NUMBERS STILL APPEAR (index added 2026-08-13, so a reader landing anywhere can tell).** The
+canonical honest Test baseline is the CORRECTED row above: **309 / PF 1.1116 / +$574.44 / DD 14.57 / pf_ex5 1.0095 /
+77 news exits**. Everything below was written EARLIER THE SAME DAY, before this amendment existed, and quotes the
+pre-fix row (292 / 1.0845 / 0.9866) — each is a correctly-timestamped historical statement, NOT a competing
+measurement, and none of them is edited:
+ * `### TASK-1 RESULTS`'s own heading, §1 table and §2 gate table — now carry inline SUPERSEDED banners pointing here.
+ * EXP-027's `ANCHOR STATUS after the fix` bullet ("the honest Test PF 1.0845 modestly UNDER-charges") — annotated.
+ * EXP-026 §"the remaining ..." (~"Task-1 measurement priced it on the held-out year, PF 1.1903 -> 1.0845 ...") and
+   EXP-027 §"the honest Test baseline already showed the deployed config failing (PF 1.0845 vs 1.30, PF-ex-top-5
+   0.9866 vs 1.0)" — both remain as written; their ARGUMENT survives the correction unchanged, because both were
+   making the point that Gate 1 fails on PF, which is still true (1.1116 < 1.30). Only the "second criterion also
+   fails" half of the original story is retracted.
+ * EXP-030 §0 and §3 cite "309 records" / "77 news exits on ~309 records" — those are the CORRECTED figures and are
+   right. **Any document quoting 292 as the current baseline is stale; any quoting 309 is current.**
 
 ---
 
