@@ -122,6 +122,15 @@ order:
   tp_r_multiple: 2.0
   max_retries: 2
   retry_delay_sec: 3
+  # 2026-08-14: MARKET_CLOSED on an ENTRY is deferred, not discarded -- an H1
+  # bar closes at 01:00 server time while XAUUSD is still inside its daily
+  # break (which ends ~1 min later), and the entry used to be thrown away
+  # (3 occurrences, all at 01:00:0x server). Bounded on purpose: 2 waves x 45s
+  # covers the break and CANNOT spin over a weekend closure. Set
+  # market_closed_max_retries to 0 to restore the old discard-immediately
+  # behaviour. See execution/demo_adapter.py::_send_with_market_closed_deferral.
+  market_closed_retry_delay_sec: 45
+  market_closed_max_retries: 2
   max_entry_slippage_atr: 0.3
   min_rr_after_slippage: 1.3 # close immediately if realized R:R after slippage drops below this
 

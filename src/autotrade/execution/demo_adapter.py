@@ -265,6 +265,20 @@ def _classify_expert_closed_reason(
     return "unknown"
 
 
+
+def _attempts_phrase(attempts_made: int) -> str:
+    """Human-readable attempt count for a failure message. Replaces the old
+    hard-coded `after {self._max_retries} retries` wording (2026-08-14): that
+    text was printed even for retcodes `_TERMINAL_RETCODES` never retries, so
+    an operator reading "market closed after 2 retries" was told about two
+    retries that never happened. Reports SENDS, not retries, so there is
+    nothing to mentally convert: 1 send is 1 send."""
+    if attempts_made == 0:
+        return "without sending (blocked pre-flight)"
+    if attempts_made == 1:
+        return "on the first and only attempt (not retried)"
+    return f"after {attempts_made} attempts"
+
 def _is_retryable_outcome(send_result, is_idempotent: bool) -> bool:
     """Whether `_send_with_retry` should attempt another `order_send()` for
     this outcome -- `send_result` is `None` (order_send() itself returned
@@ -402,6 +416,8 @@ class ThrottledDemoAdapter(BrokerAdapter):
         symbol_map: dict[str, str] | None = None,
         max_retries: int = 2,
         retry_delay_sec: float = 3.0,
+        market_closed_retry_delay_sec: float = 45.0,
+        market_closed_max_retries: int = 2,
         sleep_fn: Callable[[float], None] | None = None,
         max_entry_slippage_atr: float = 0.3,
         min_rr_after_slippage: float = 1.3,
@@ -417,6 +433,11 @@ class ThrottledDemoAdapter(BrokerAdapter):
         self._symbol_map = symbol_map
         self._max_retries = max_retries
         self._retry_delay_sec = retry_delay_sec
+        # See `_send_with_market_closed_deferral`. Defaults chosen to span the
+        # daily metals break (~1 min past the 01:00 server bar close) and
+        # nothing longer: 2 extra waves x 45s = ~90s worst case.
+        self._market_closed_retry_delay_sec = market_closed_retry_delay_sec
+        self._market_closed_max_retries = market_closed_max_retries
         self._sleep_fn = sleep_fn or time.sleep
         self._max_entry_slippage_atr = max_entry_slippage_atr
         self._min_rr_after_slippage = min_rr_after_slippage
@@ -570,7 +591,9 @@ class ThrottledDemoAdapter(BrokerAdapter):
             }
 
             request_sent_at = _as_naive_utc(self._clock.now())
-            send_result = self._send_with_retry(mt5_request, f"place_order({request.symbol} {request.direction})")
+            send_result, send_attempts = self._send_with_market_closed_deferral(
+                mt5_request, f"place_order({request.symbol} {request.direction})",
+            )
 
             if _is_ambiguous_outcome(send_result):
                 confirmed = self._resolve_ambiguous_place(request, spec, order_type, request_sent_at, send_result)
@@ -584,7 +607,7 @@ class ThrottledDemoAdapter(BrokerAdapter):
 
             if send_result is None:
                 code, desc = mt5.last_error()
-                message = f"order_send() returned None after {self._max_retries} retries: [{code}] {desc}"
+                message = f"order_send() returned None {_attempts_phrase(send_attempts)}: [{code}] {desc}"
                 logger.error("execution_failed: %s", message)
                 self._record_anomaly("execution_failed", message)
                 return OrderResult(
@@ -595,7 +618,7 @@ class ThrottledDemoAdapter(BrokerAdapter):
             if send_result.retcode not in _DONE_RETCODES:
                 reason = _KNOWN_REJECT_REASONS.get(send_result.retcode, "order rejected")
                 message = (
-                    f"order_send rejected ({reason}) after {self._max_retries} retries: "
+                    f"order_send rejected ({reason}) {_attempts_phrase(send_attempts)}: "
                     f"retcode={send_result.retcode} comment={send_result.comment!r}"
                 )
                 logger.error("execution_failed: %s", message)
@@ -703,10 +726,18 @@ class ThrottledDemoAdapter(BrokerAdapter):
         retry-eligibility note). NEVER varies the request between attempts
         (no price-chasing with repeated market orders): every retry resends
         the exact same `mt5_request` dict built once by the caller. Returns
-        the LAST attempt's raw result (a rejected/ambiguous result, `None`,
-        or a genuine success) -- the caller applies its usual success/
-        failure interpretation to whatever comes back, same as an
-        un-retried call. `is_idempotent=True` (`modify_stop_loss`'s
+        `(last_result, attempts_made)`: the LAST attempt's raw result (a
+        rejected/ambiguous result, `None`, or a genuine success) -- the
+        caller applies its usual success/failure interpretation to whatever
+        comes back, same as an un-retried call -- paired with the number of
+        `order_send()` calls actually issued. **`attempts_made` exists
+        because the failure messages used to hard-code `self._max_retries`
+        into their text (2026-08-14 fix): a structurally-terminal retcode
+        like `MARKET_CLOSED` is never retried at all, yet the operator alert
+        still read "after 2 retries", which is the opposite of what
+        happened and sent a reader looking for a retry storm that did not
+        exist.** `0` means the pre-flight AutoTrading gate below refused
+        before any send. `is_idempotent=True` (`modify_stop_loss`'s
         `TRADE_ACTION_SLTP`, and `close_position`'s `TRADE_ACTION_DEAL`)
         additionally allows retrying an ambiguous outcome (`None`/`TIMEOUT`/
         `CONNECTION`) -- unsafe for `place_order`'s non-idempotent, no-
@@ -739,11 +770,15 @@ class ThrottledDemoAdapter(BrokerAdapter):
         terminal_info = mt5.terminal_info()
         if terminal_info is not None:
             if terminal_info.trade_allowed is False:
-                return self._blocked_by_autotrading_disabled(context)
+                # 0 attempts: the gate refused BEFORE any order_send(), which
+                # is exactly what `_attempts_phrase` renders as "without
+                # sending (blocked pre-flight)".
+                return self._blocked_by_autotrading_disabled(context), 0
             self._autotrading_alert_active = False
 
         attempts = self._max_retries + 1
         send_result = None
+        attempts_made = 0
         for attempt in range(1, attempts + 1):
             if attempt > 1 and is_idempotent:
                 ticket = mt5_request.get("position")
@@ -755,11 +790,12 @@ class ThrottledDemoAdapter(BrokerAdapter):
                         "ground-truth check/Watchman reconciliation cycle will pick up its real "
                         "close.", context, ticket, attempt, attempts,
                     )
-                    return send_result
+                    return send_result, attempts_made
 
             send_result = mt5.order_send(mt5_request)
+            attempts_made += 1
             if send_result is not None and send_result.retcode in _DONE_RETCODES:
-                return send_result
+                return send_result, attempts_made
 
             retryable = _is_retryable_outcome(send_result, is_idempotent)
 
@@ -781,12 +817,66 @@ class ThrottledDemoAdapter(BrokerAdapter):
                 )
 
             if not retryable:
-                return send_result
+                return send_result, attempts_made
 
             if attempt < attempts:
                 self._sleep_fn(self._retry_delay_sec)
 
-        return send_result
+        return send_result, attempts_made
+
+    def _send_with_market_closed_deferral(self, mt5_request: dict, context: str):
+        """`place_order`'s wrapper around `_send_with_retry` that treats
+        `MARKET_CLOSED` as *not yet* rather than *never* -- bounded, and for
+        ENTRIES only.
+
+        **The incident this exists for (2026-08-13, third occurrence).** The
+        broker server runs EET/EEST, so an H1 bar closes at 01:00 server time
+        while XAUUSD is still inside its daily maintenance break, which ends
+        about a minute later. The loop fires on that bar close, `order_send()`
+        comes back 10018 MARKET_CLOSED, and because `MARKET_CLOSED` is in
+        `_TERMINAL_RETCODES` (correctly -- resending immediately cannot work)
+        the entry was DISCARDED outright. All three recorded occurrences sit
+        at 01:00:0x server time; the first two were `close_position` (which
+        self-heals: Watchman re-attempts next cycle), and this one was the
+        first to lose an ENTRY. A signal that the strategy did generate should
+        not vanish because the venue was shut for sixty more seconds.
+
+        Waves of `_send_with_retry`, `market_closed_retry_delay_sec` apart, up
+        to `market_closed_max_retries` extra waves. Deliberately bounded far
+        below any real closure: at the defaults that is ~90s total, which
+        covers the daily break and cannot spin over a weekend -- a Friday-night
+        signal still fails fast and loud exactly as it does today.
+
+        **Why re-sending after a wait is safe here, and where the real risk
+        lives.** The request is resent byte-identical (this module's
+        no-price-chasing rule is unchanged). Reopening after a break is
+        precisely when a gap is likely, so the fill can legitimately land far
+        from `request.entry` -- that is NOT handled here, and is not new: it is
+        exactly what `_reconcile_fill`'s abnormal-slippage guard
+        (`max_entry_slippage_atr`, `min_rr_after_slippage`) already exists to
+        catch, and it runs on this fill like any other. The bound above is the
+        second line of defence: the longer the wait, the staler the signal, so
+        the wait is kept to about one bar's worth of seconds, not minutes.
+
+        Returns the same `(last_result, attempts_made)` pair
+        `_send_with_retry` does, with `attempts_made` summed across waves so
+        the operator alert reports every send that really happened."""
+        send_result, attempts_made = self._send_with_retry(mt5_request, context)
+        for wave in range(1, self._market_closed_max_retries + 1):
+            if send_result is None or send_result.retcode != mt5.TRADE_RETCODE_MARKET_CLOSED:
+                return send_result, attempts_made
+            logger.warning(
+                "%s: market closed (retcode %s) -- waiting %.1fs and re-sending (deferral wave "
+                "%d/%d). This is the daily-break boundary case: the H1 bar closed while the "
+                "symbol was still shut. If the venue is genuinely closed (weekend/holiday) this "
+                "gives up after the last wave and fails exactly as before.",
+                context, send_result.retcode, self._market_closed_retry_delay_sec,
+                wave, self._market_closed_max_retries,
+            )
+            self._sleep_fn(self._market_closed_retry_delay_sec)
+            send_result, wave_attempts = self._send_with_retry(mt5_request, context)
+            attempts_made += wave_attempts
+        return send_result, attempts_made
 
     def _blocked_by_autotrading_disabled(self, context: str) -> _AutoTradingDisabledResult:
         """`_send_with_retry`'s pre-flight gate found `mt5.terminal_info()
@@ -1036,21 +1126,21 @@ class ThrottledDemoAdapter(BrokerAdapter):
                 "magic": self._magic,
             }
 
-            send_result = self._send_with_retry(
+            send_result, send_attempts = self._send_with_retry(
                 mt5_request, f"modify_stop_loss(ticket={ticket})", is_idempotent=True,
             )
             if send_result is None or send_result.retcode not in _DONE_RETCODES:
                 if send_result is None:
                     code, desc = mt5.last_error()
                     message = (
-                        f"modify_stop_loss(ticket={ticket}) failed after {self._max_retries} retries: "
+                        f"modify_stop_loss(ticket={ticket}) failed {_attempts_phrase(send_attempts)}: "
                         f"order_send() returned None: [{code}] {desc}"
                     )
                     retcode = None
                 else:
                     reason = _KNOWN_REJECT_REASONS.get(send_result.retcode, "order rejected")
                     message = (
-                        f"modify_stop_loss(ticket={ticket}) failed after {self._max_retries} retries "
+                        f"modify_stop_loss(ticket={ticket}) failed {_attempts_phrase(send_attempts)} "
                         f"({reason}): retcode={send_result.retcode} comment={send_result.comment!r}"
                     )
                     retcode = send_result.retcode
@@ -1118,7 +1208,7 @@ class ThrottledDemoAdapter(BrokerAdapter):
                 "type_filling": mt5.ORDER_FILLING_IOC,
             }
 
-            send_result = self._send_with_retry(
+            send_result, send_attempts = self._send_with_retry(
                 mt5_request, f"close_position(ticket={ticket})", is_idempotent=True,
             )
             if send_result is None or send_result.retcode not in _DONE_RETCODES:
@@ -1129,14 +1219,14 @@ class ThrottledDemoAdapter(BrokerAdapter):
                 if send_result is None:
                     code, desc = mt5.last_error()
                     message = (
-                        f"close_position(ticket={ticket}) failed after {self._max_retries} retries: "
+                        f"close_position(ticket={ticket}) failed {_attempts_phrase(send_attempts)}: "
                         f"order_send() returned None: [{code}] {desc}"
                     )
                     retcode = None
                 else:
                     reason = _KNOWN_REJECT_REASONS.get(send_result.retcode, "order rejected")
                     message = (
-                        f"close_position(ticket={ticket}) failed after {self._max_retries} retries "
+                        f"close_position(ticket={ticket}) failed {_attempts_phrase(send_attempts)} "
                         f"({reason}): retcode={send_result.retcode} comment={send_result.comment!r}"
                     )
                     retcode = send_result.retcode

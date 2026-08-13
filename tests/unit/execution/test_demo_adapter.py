@@ -2489,3 +2489,139 @@ def test_abnormal_slippage_records_anomaly_event(monkeypatch):
 
     events = journal.get_anomaly_events_for_day(date(2026, 7, 19))
     assert any(e.event_type == "abnormal_slippage" for e in events)
+
+
+# --- 2026-08-14 incident fix: MARKET_CLOSED on an ENTRY is deferred, not -----
+# --- discarded; and failure messages report the sends that really happened ---
+# Real incident (3rd occurrence, 2026-08-13 22:00:06 UTC = 01:00:06 server):
+# an H1 bar closed while XAUUSD was inside its daily break, order_send() came
+# back 10018 MARKET_CLOSED, and because MARKET_CLOSED is structurally terminal
+# the entry was thrown away -- while the venue reopened ~1 minute later.
+
+
+def test_market_closed_entry_is_retried_after_a_wait_and_can_still_fill(monkeypatch):
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    sends = []
+
+    def _send(request):
+        sends.append(request)
+        if len(sends) == 1:
+            return _FakeSendResult(retcode=mt5.TRADE_RETCODE_MARKET_CLOSED, comment="Market closed")
+        return _FakeSendResult(retcode=mt5.TRADE_RETCODE_DONE, order=777, price=2400.1, volume=0.1)
+
+    monkeypatch.setattr(mt5, "order_send", _send)
+    slept = []
+    adapter = _adapter(sleep_fn=slept.append)
+
+    result = adapter.place_order(_request())
+
+    assert result.success is True
+    assert result.broker_ticket == 777
+    # Exactly one deferral wait, at the configured delay -- not the ordinary
+    # 3s retry delay, which MARKET_CLOSED must never use (it would resend
+    # while the venue is still shut).
+    assert slept == [45.0]
+    assert len(sends) == 2
+
+
+def test_market_closed_entry_gives_up_after_the_bounded_waves(monkeypatch):
+    # The weekend case: the venue really is closed. The deferral must not
+    # spin -- it fails exactly as before, after a bounded number of waves.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    sends = []
+
+    def _send(request):
+        sends.append(request)
+        return _FakeSendResult(retcode=mt5.TRADE_RETCODE_MARKET_CLOSED, comment="Market closed")
+
+    monkeypatch.setattr(mt5, "order_send", _send)
+    slept = []
+    adapter = _adapter(sleep_fn=slept.append)
+
+    result = adapter.place_order(_request())
+
+    assert result.success is False
+    assert result.retcode == mt5.TRADE_RETCODE_MARKET_CLOSED
+    # 1 initial send + 2 deferral waves = 3 sends, 2 waits. MARKET_CLOSED is
+    # still terminal INSIDE each wave (no 3s retry storm within a wave).
+    assert len(sends) == 3
+    assert slept == [45.0, 45.0]
+
+
+def test_market_closed_deferral_can_be_switched_off(monkeypatch):
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    sends = []
+
+    def _send(request):
+        sends.append(request)
+        return _FakeSendResult(retcode=mt5.TRADE_RETCODE_MARKET_CLOSED, comment="Market closed")
+
+    monkeypatch.setattr(mt5, "order_send", _send)
+    slept = []
+    adapter = _adapter(sleep_fn=slept.append, market_closed_max_retries=0)
+
+    result = adapter.place_order(_request())
+
+    assert result.success is False
+    assert len(sends) == 1  # the pre-2026-08-14 behaviour, restorable by config
+    assert slept == []
+
+
+def test_a_non_market_closed_terminal_rejection_is_not_deferred(monkeypatch):
+    # The deferral is specific to "the venue is shut for another minute".
+    # INVALID_STOPS is terminal for a reason that waiting cannot fix, and
+    # must still fail on the first send.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    sends = []
+
+    def _send(request):
+        sends.append(request)
+        return _FakeSendResult(retcode=mt5.TRADE_RETCODE_INVALID_STOPS, comment="Invalid stops")
+
+    monkeypatch.setattr(mt5, "order_send", _send)
+    slept = []
+    adapter = _adapter(sleep_fn=slept.append)
+
+    result = adapter.place_order(_request())
+
+    assert result.success is False
+    assert len(sends) == 1
+    assert slept == []
+
+
+def test_failure_message_reports_the_sends_that_actually_happened(monkeypatch):
+    # The message used to hard-code "after 2 retries" from max_retries even
+    # when the retcode was never retried at all -- which is what made the
+    # 2026-08-13 alert read as a retry storm that never occurred.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    monkeypatch.setattr(
+        mt5, "order_send",
+        lambda request: _FakeSendResult(retcode=mt5.TRADE_RETCODE_INVALID_STOPS, comment="Invalid stops"),
+    )
+
+    adapter = _adapter()
+    result = adapter.place_order(_request())
+
+    assert "not retried" in result.message
+    assert "after 2 retries" not in result.message
+
+
+def test_retried_rejection_reports_every_send(monkeypatch):
+    # The other side of the same coin: a genuinely retried outcome must
+    # report all 3 sends (1 + max_retries), not a hard-coded count.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    monkeypatch.setattr(
+        mt5, "order_send",
+        lambda request: _FakeSendResult(retcode=mt5.TRADE_RETCODE_REQUOTE, comment="Requote"),
+    )
+
+    adapter = _adapter()
+    result = adapter.place_order(_request())
+
+    assert "after 3 attempts" in result.message

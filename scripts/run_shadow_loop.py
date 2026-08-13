@@ -183,6 +183,8 @@ def build_adapter(
             creds, clock,
             max_retries=order_cfg.get("max_retries", 2),
             retry_delay_sec=order_cfg.get("retry_delay_sec", 3),
+            market_closed_retry_delay_sec=order_cfg.get("market_closed_retry_delay_sec", 45),
+            market_closed_max_retries=order_cfg.get("market_closed_max_retries", 2),
             max_entry_slippage_atr=order_cfg.get("max_entry_slippage_atr", 0.3),
             min_rr_after_slippage=order_cfg.get("min_rr_after_slippage", 1.3),
             journal_db_path=journal_db_path,

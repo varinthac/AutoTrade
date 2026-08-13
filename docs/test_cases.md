@@ -1,10 +1,10 @@
 # AutoTrade Test Cases Reference
 
-This document provides a comprehensive list of all 1580 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
+This document provides a comprehensive list of all 1586 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
 
 ## Overview
 
-- **Total Test Count**: 1595 (including all parametrized variants)
+- **Total Test Count**: 1601 (including all parametrized variants)
 - **Test Files**: ~59 files across `tests/unit/` subdirectories
 - **How to Regenerate**: Run `pytest --collect-only -q` from the repo root
 
@@ -43,9 +43,9 @@ This document provides a comprehensive list of all 1580 test cases in the AutoTr
 | | test_positions.py | 6 |
 | | test_webapp_auth.py | 20 |
 | **Dashboard Subtotal** | | **89** |
-| Execution | test_demo_adapter.py | 92 |
+| Execution | test_demo_adapter.py | 98 |
 | | test_noop_adapter.py | 8 |
-| **Execution Subtotal** | | **100** |
+| **Execution Subtotal** | | **106** |
 | Features | test_indicators.py | 10 |
 | | test_levels.py | 13 |
 | | test_swing.py | 15 |
@@ -744,6 +744,12 @@ This document provides a comprehensive list of all 1580 test cases in the AutoTr
 - test_get_closed_trade_info_query_failure_returns_none
 - test_execution_failed_on_rejected_order_records_anomaly_event
 - test_abnormal_slippage_records_anomaly_event
+- test_market_closed_entry_is_retried_after_a_wait_and_can_still_fill
+- test_market_closed_entry_gives_up_after_the_bounded_waves
+- test_market_closed_deferral_can_be_switched_off
+- test_a_non_market_closed_terminal_rejection_is_not_deferred
+- test_failure_message_reports_the_sends_that_actually_happened
+- test_retried_rejection_reports_every_send
 
 ### tests/unit/execution/test_noop_adapter.py
 
