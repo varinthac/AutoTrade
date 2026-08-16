@@ -147,6 +147,8 @@ Risk Voice คือ "ประตูรักษาความปลอดภ�
 - **EXP-004** (2026-07-21): ทดสอบ compromise [0,22) (ไม่รวม rollover 22-23)
   - **ผลลัพธ์:** ไม่ดีกว่า all-24h → **REJECTED** เหตุผล: "hours 22-23 losses" เป็น artifact ของ multi-year aggregate ไม่ใช่ per-year pattern; ที่ Train+Val โค้ง [0,22) แย่กว่า all-24h ~$91 aggregate
 
+- **RE-VERIFIED (2026-08-16) by an independent method: server = UTC+3 in mid-August, confirming the finding below.** Method: VPS OS clock → UTC → compared against the H1 bar-close times in `logs/shadow_loop_*.log`; two independent bars both gave +3.
+  **⚠️ TRAP that produced a wrong +2 reading on the first attempt, recorded so nobody repeats it:** the VPS OS timezone is *US Central*, and PowerShell's `(Get-TimeZone).BaseUtcOffset` returns the **STANDARD** offset (−06) — NOT the current one. In August that zone is on DST (−05), so using `BaseUtcOffset` shifts every derived number by an hour and makes the broker look like UTC+2. Always take the real offset from `(Get-Date)` vs `(Get-Date).ToUniversalTime()`, never from `BaseUtcOffset`. Note the log timestamps themselves are VPS **local** time, not UTC.
 - **DST mechanics validation (2026-07-23):** Server observes DST (EET/EEST: UTC+2 winter / UTC+3 summer); empirically confirmed London/NY volatility ramp pinned at server hours 15–17 year-round, zero 1-hour shift → `friday_close_hour: 20` stable in real-world time, weekend-gap protection design validated. (See Section 7's ✅ CHECKED subsection for full probe details; only applies to brokers observing DST.)
 
 ---
