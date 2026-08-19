@@ -327,6 +327,18 @@ class ShadowLoop:
         self._shield = shield
         self._cfg = cfg
         self._history = {symbol: df.reset_index(drop=True) for symbol, df in initial_history.items()}
+        # Last bar per symbol that has been fully DECIDED (ran through
+        # `_process_bar` without raising), as distinct from merely RECORDED in
+        # `_history`. `_process()` needs both to tell two look-alike cases
+        # apart: the seeded bar the poller re-reports once at startup (already
+        # decided by definition -- seeded, never ours to act on, and by now
+        # possibly an hour stale) versus a bar we recorded but whose decision
+        # died on a transient MT5 error (must be retried on the next poll).
+        # Seeded bars start out marked decided so the first case still skips.
+        self._last_decided_bar_time = {
+            symbol: (pd.Timestamp(df["time"].iloc[-1]) if len(df) else None)
+            for symbol, df in self._history.items()
+        }
         self._resolve_symbol_spec = resolve_symbol_spec or (
             lambda symbol: get_symbol_spec(symbol, symbol_map)
         )
@@ -481,29 +493,89 @@ class ShadowLoop:
         self._history[snapshot.symbol] = self._process(snapshot)
 
     def _process(self, snapshot: MarketSnapshot) -> pd.DataFrame:
-        """Wraps `_process_bar()` in a broad `except Exception` -- a transient
-        MT5 hiccup (get_equity()/place_order() raising, symbol spec lookup
+        """Owns the PRICE SERIES; `_process_bar()` owns the DECISION. Keeping
+        those two jobs apart is the whole point of this split.
+
+        **The 2026-08-19 bug this structure exists to prevent.** The append
+        used to live inside `_process_bar()`, *after* the kill-switch and
+        circuit-breaker gates. Both gates `return history` early, so every bar
+        that closed while the system was halted was silently DROPPED from the
+        in-memory series -- permanently, because `self._history` is written
+        only here and is never re-seeded mid-run. A 24-hour consecutive-loss
+        halt therefore punched a 24-bar hole in the series, and the first bar
+        after it computed ATR/EMA/RSI/swing across that discontinuity (a
+        24-hour price gap read as one bar's true range), which then sized the
+        next real trade. Observed live: the halt of 2026-08-18/19 dropped ~23
+        bars, and the hole would have persisted until the rolling window
+        scrolled past it (~3 weeks) or the process restarted.
+
+        So: a closed bar is an OBSERVATION, and observations are recorded
+        unconditionally. Being forbidden to trade is not a reason to stop
+        watching the market -- it is the reason the series has to stay intact,
+        because the moment the halt lifts the system must reason about what
+        happened during it. Every gate below returns a history that already
+        contains this bar.
+
+        **Recorded is not the same as decided, and the guard has to know the
+        difference.** Appending twice would corrupt the series just as badly
+        as dropping a bar, so a bar already at the tail of `history` is never
+        re-appended. But "we already have this bar" must NOT imply "we already
+        decided on it": when a transient MT5 error kills the decision
+        mid-bar, the loop is designed to retry that same bar on the next poll
+        (see `test_transient_get_equity_error_skips_this_bar_but_loop_keeps_running`),
+        and after the fix above the bar is by then already recorded -- so a
+        naive duplicate guard would silently swallow the retry. Hence
+        `_last_decided_bar_time`: skip only when the bar is both recorded AND
+        already decided, which is exactly the startup case (the poller
+        re-reports the last seeded bar, which is not ours to act on and may
+        be up to an hour stale).
+
+        The broad `except Exception` is unchanged in intent -- a transient MT5
+        hiccup (get_equity()/place_order() raising, symbol spec lookup
         failing, ...) must skip THIS bar's processing (log loudly, no new
         entry attempted) and let the loop keep running to retry on the next
         bar, per spec.md §7 ("halt new entries ... never silently continue",
         not "tear down the whole loop"). Anything not a plain Exception
-        (KeyboardInterrupt, ...) still propagates."""
+        (KeyboardInterrupt, ...) still propagates. It now returns the
+        APPENDED frame: a crash while deciding must not lose the observation
+        either -- that was the third leak of the same bug."""
         history = self._history[snapshot.symbol]
+        bar = snapshot.bar
+        bar_time = pd.Timestamp(bar.time)
+        already_recorded = bool(len(history)) and pd.Timestamp(history["time"].iloc[-1]) == bar_time
+
+        if already_recorded and self._last_decided_bar_time.get(snapshot.symbol) == bar_time:
+            logger.info(
+                "%s %s: bar already in seeded history, skipping duplicate", snapshot.symbol, bar.time,
+            )
+            return history
+
+        if not already_recorded:
+            history = _append_bar(history, bar, self._cfg.max_history_bars)
         try:
-            return self._process_bar(snapshot, history)
+            decided = self._process_bar(snapshot, history)
+            self._last_decided_bar_time[snapshot.symbol] = bar_time
+            return decided
         except Exception:
             logger.exception(
                 "%s %s: unhandled exception while processing this bar -- skipping, "
-                "no new entry attempted, loop continues", snapshot.symbol, snapshot.bar.time,
+                "no new entry attempted, loop continues (the bar itself is kept in "
+                "history)", snapshot.symbol, snapshot.bar.time,
             )
             return history
 
     def _process_bar(self, snapshot: MarketSnapshot, history: pd.DataFrame) -> pd.DataFrame:
+        """`history` ALREADY CONTAINS this bar -- `_process()` appended it
+        before calling, deliberately and unconditionally (see its docstring
+        for the 2026-08-19 dropped-bars bug). Every early `return history`
+        below therefore hands back an intact, up-to-date series; none of them
+        may append, and none of them may return a stale frame."""
         symbol = snapshot.symbol
         bar = snapshot.bar
 
         # 1. Kill switch -- checked first, before anything else. Halted means
         # halted: no equity recording, no circuit-breaker check, no signal.
+        # (The bar itself is still recorded -- that happened in `_process()`.)
         if kill_switch_flag.is_active():
             status = kill_switch_flag.get_status()
             reason = status.get("reason") if status else "unknown"
@@ -539,13 +611,8 @@ class ShadowLoop:
             )
             return history
 
-        if len(history) and pd.Timestamp(history["time"].iloc[-1]) == pd.Timestamp(bar.time):
-            logger.info("%s %s: bar already in seeded history, skipping duplicate", symbol, bar.time)
-            return history
-
-        # 3. Append + evaluate via the real Council (Bull/Bear scoring +
-        # Decision Matrix, Appendix A §1.1-§1.3).
-        history = _append_bar(history, bar, self._cfg.max_history_bars)
+        # 3. Evaluate via the real Council (Bull/Bear scoring + Decision
+        # Matrix, Appendix A §1.1-§1.3). The bar is already appended.
         as_of_index = len(history) - 1
         symbol_spec = self._resolve_symbol_spec(symbol)
 

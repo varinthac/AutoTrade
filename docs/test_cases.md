@@ -1,10 +1,10 @@
 # AutoTrade Test Cases Reference
 
-This document provides a comprehensive list of all 1586 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
+This document provides a comprehensive list of all 1590 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
 
 ## Overview
 
-- **Total Test Count**: 1601 (including all parametrized variants)
+- **Total Test Count**: 1605 (including all parametrized variants)
 - **Test Files**: ~59 files across `tests/unit/` subdirectories
 - **How to Regenerate**: Run `pytest --collect-only -q` from the repo root
 
@@ -58,8 +58,8 @@ This document provides a comprehensive list of all 1586 test cases in the AutoTr
 | | test_telegram.py | 45 |
 | | test_telegram_control.py | 91 |
 | **Notify Subtotal** | | **162** |
-| Orchestrator | test_shadow_loop.py | 63 |
-| **Orchestrator Subtotal** | | **63** |
+| Orchestrator | test_shadow_loop.py | 67 |
+| **Orchestrator Subtotal** | | **67** |
 | Risk | test_circuit_breaker.py | 32 |
 | | test_sizing.py | 20 |
 | **Risk Subtotal** | | **52** |
@@ -1101,6 +1101,10 @@ This document provides a comprehensive list of all 1586 test cases in the AutoTr
 - test_stop_requested_mid_cycle_still_processes_every_remaining_symbol_before_stopping
 
 ---
+- test_bars_closing_during_a_circuit_breaker_halt_are_still_recorded
+- test_bars_closing_during_a_kill_switch_halt_are_still_recorded
+- test_a_halt_then_resume_leaves_no_gap_in_the_series
+- test_startup_duplicate_is_skipped_but_a_failed_bar_is_retried
 
 ## Risk — Portfolio risk management, position sizing, circuit breaker
 

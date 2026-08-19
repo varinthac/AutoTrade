@@ -19,6 +19,7 @@ construction succeeds regardless of which direction a given fixture picks.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 from datetime import datetime, timedelta
@@ -265,8 +266,11 @@ def test_kill_switch_active_blocks_adapter_and_evaluates_no_signal(monkeypatch, 
     loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=new_bar))
 
     assert adapter.place_order_calls == []
-    # History must be untouched -- kill switch is checked before anything else.
-    assert len(loop._history["XAUUSD"]) == AS_OF
+    # 2026-08-19: the bar IS recorded even while halted. "Halted" means "do not
+    # trade", never "stop watching the market" -- dropping the bar used to punch
+    # a permanent hole in the series that the first post-halt ATR/swing read
+    # straight across. No order was placed, which is the whole contract here.
+    assert len(loop._history["XAUUSD"]) == AS_OF + 1
 
 
 def test_circuit_breaker_tripped_blocks_adapter(tmp_path):
@@ -283,7 +287,8 @@ def test_circuit_breaker_tripped_blocks_adapter(tmp_path):
     loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=new_bar))
 
     assert adapter.place_order_calls == []
-    assert len(loop._history["XAUUSD"]) == AS_OF
+    # Same as the kill-switch case: blocked from trading, still recorded.
+    assert len(loop._history["XAUUSD"]) == AS_OF + 1
 
 
 def test_floating_pnl_from_equity_minus_balance_feeds_daily_loss_gate(tmp_path):
@@ -760,7 +765,10 @@ def test_transient_get_equity_error_skips_this_bar_but_loop_keeps_running(monkey
         loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=new_bar))  # must not raise
 
     assert adapter.place_order_calls == []
-    assert len(loop._history["XAUUSD"]) == AS_OF  # this bar's processing was skipped entirely
+    # The DECISION for this bar was skipped; the OBSERVATION still stands. A
+    # crash while deciding must not cost us the price data (2026-08-19: this
+    # was the third leak of the dropped-bars bug).
+    assert len(loop._history["XAUUSD"]) == AS_OF + 1
     assert any("unhandled exception" in record.message for record in caplog.records)
 
     # The loop keeps running -- retrying the same bar on the next poll now
@@ -893,9 +901,9 @@ def test_borderline_log_write_failure_does_not_crash_loop_and_skips_this_bar(mon
         loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=new_bar))  # must not raise
 
     assert adapter.place_order_calls == []
-    # This bar's processing was skipped entirely (not partially committed) --
-    # same "whole-bar-atomic" contract as the transient-error test.
-    assert len(loop._history["XAUUSD"]) == AS_OF
+    # No trade was placed and no partial state was committed -- but the bar
+    # itself is kept, same as the transient-error test.
+    assert len(loop._history["XAUUSD"]) == AS_OF + 1
     assert any("unhandled exception" in record.message for record in caplog.records)
 
     # The loop keeps running: retrying the same bar (write failure resolved)
@@ -1710,3 +1718,116 @@ def test_stop_requested_mid_cycle_still_processes_every_remaining_symbol_before_
     # Only after the whole cycle finished was the stop actually honored.
     assert stop_request_flag.is_requested() is False
     assert len(notify_calls) == 1
+
+
+# --- 2026-08-19 incident fix: a closed bar is an OBSERVATION and is recorded ---
+# --- unconditionally; being forbidden to TRADE never drops price data.       ---
+# The bug: `_append_bar` lived inside `_process_bar` AFTER the kill-switch and
+# circuit-breaker gates, both of which `return history` early -- so every bar
+# closing during a halt was dropped from the in-memory series permanently
+# (`_history` is written only by `on_new_bar` and never re-seeded mid-run).
+# Observed live: the 2026-08-18/19 consecutive-loss halt dropped ~23 bars, and
+# the first bar after it computed ATR/swing straight across the 24-hour hole.
+
+
+def test_bars_closing_during_a_circuit_breaker_halt_are_still_recorded(tmp_path):
+    df = _council_df(N + 4)  # needs bars past AS_OF
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    # equity far below the live-start/peak -> drawdown gate halts new entries
+    adapter = FakeAdapter(equity=9_000.0)
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    loop = _default_loop(adapter, breaker, seed, borderline_log_path=tmp_path / "borderline.jsonl")
+
+    # Three consecutive halted bars: the series must grow by exactly three and
+    # stay contiguous, which is what the post-halt ATR/EMA/swing reads depend on.
+    for i in range(3):
+        loop.on_new_bar(MarketSnapshot(
+            symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF + i),
+        ))
+
+    assert adapter.place_order_calls == []
+    assert len(loop._history["XAUUSD"]) == AS_OF + 3
+    times = list(loop._history["XAUUSD"]["time"])
+    assert times[-3:] == [_bar_from_row(df, AS_OF + i).time for i in range(3)]
+
+
+def test_bars_closing_during_a_kill_switch_halt_are_still_recorded(monkeypatch, tmp_path):
+    monkeypatch.setattr(shadow_loop_module.kill_switch_flag, "is_active", lambda: True)
+    monkeypatch.setattr(
+        shadow_loop_module.kill_switch_flag, "get_status",
+        lambda: {"reason": "manual halt for test", "activated_at": "2026-01-01T00:00:00"},
+    )
+    df = _council_df(N + 4)  # needs bars past AS_OF
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter()
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    loop = _default_loop(adapter, breaker, seed, borderline_log_path=tmp_path / "borderline.jsonl")
+
+    for i in range(2):
+        loop.on_new_bar(MarketSnapshot(
+            symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF + i),
+        ))
+
+    assert adapter.place_order_calls == []
+    assert len(loop._history["XAUUSD"]) == AS_OF + 2
+
+
+def test_a_halt_then_resume_leaves_no_gap_in_the_series(monkeypatch, tmp_path):
+    """The end-to-end shape of the live incident: halted for a stretch, then
+    released. The bar that resumes trading must sit on a CONTIGUOUS series --
+    if the halted bars were dropped, its indicators would read across the hole."""
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df(N + 4)  # needs bars past AS_OF
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter()
+
+    halted = {"value": True}
+
+    class _Gate(CircuitBreaker):
+        def check(self, clock):
+            state = super().check(clock)
+            if halted["value"]:
+                return dataclasses.replace(
+                    state, drawdown_halted=True, drawdown_reason="halted for test",
+                )
+            return state
+
+    breaker = _Gate(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    loop = _default_loop(adapter, breaker, seed, borderline_log_path=tmp_path / "borderline.jsonl")
+
+    for i in range(3):
+        loop.on_new_bar(MarketSnapshot(
+            symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF + i),
+        ))
+    assert adapter.place_order_calls == []
+
+    halted["value"] = False
+    loop.on_new_bar(MarketSnapshot(
+        symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF + 3),
+    ))
+
+    history = loop._history["XAUUSD"]
+    assert len(history) == AS_OF + 4
+    # Contiguous hourly series across the halt -- no hole for ATR to read over.
+    gaps = history["time"].diff().dropna().unique()
+    assert list(gaps) == [pd.Timedelta(hours=1)]
+
+
+def test_startup_duplicate_is_skipped_but_a_failed_bar_is_retried(monkeypatch, tmp_path):
+    """Two cases that look identical to a naive duplicate guard ("we already
+    have a bar with this timestamp") and must behave differently."""
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter()
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    loop = _default_loop(adapter, breaker, seed, borderline_log_path=tmp_path / "borderline.jsonl")
+
+    # Case 1 -- the poller re-reports the last SEEDED bar right after startup.
+    # Seeded bars are not ours to act on (and may be an hour stale): skipped,
+    # not appended, no order.
+    loop.on_new_bar(MarketSnapshot(
+        symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF - 1),
+    ))
+    assert len(loop._history["XAUUSD"]) == AS_OF
+    assert adapter.place_order_calls == []
