@@ -8231,3 +8231,301 @@ the y3 193-trade / three-window 15%-DD findings are recorded as findings with th
 advance in §6.3. Rule 9: the surprising result (drawdown worsens in 3 of 4 windows) is logged as an untested hypothesis
 with a stated way to settle it, not smoothed over. Rule 10: no spec-bounded quantity was moved; the spec-amendment
 question the nesting finding raises is handed to the user rather than answered here.
+
+## EXP-033 2026-08-20 — STREAK-BRAKE GEOMETRY: is "3 losses / 24 hours" the right SHAPE, and what does loosening it cost the one year the brake earned its keep? (CONTINUATION of the "circuit-breaker parity" family: EXP-032)
+Status: **PRE-REGISTERED (results pending).** Everything from this line down to `### EXP-033 RESULTS` was written and
+COMMITTED, together with a results-free `experiments/exp033_streak_brake_geometry_harness.py`, **before any fidelity
+gate, cell, census or pooled number of this experiment existed**; only a RESULTS section and this Status line may be
+added afterwards. **This experiment CANNOT produce an ADOPT** — see §6, which is binding regardless of what the numbers
+say. Its deliverable is a cost/protection MAP handed to the user for a spec decision, not a recommendation.
+
+### 0. THE QUESTION, WHO ASKED IT, WHAT IS ALREADY CLOSED, AND THE HONEST PRIOR
+**The user's question, in full:** is `max_consecutive_losses: 3` with a 24-hour halt the right setting? The user
+proposes **5 losses** and a **shorter halt**. **Neither the user's proposal nor the deployed value has any measured
+support**: EXP-032 deliberately varied no threshold (its §6.1 said so in advance and held), so the log currently
+contains a price for the brake *as deployed* and nothing at all about its geometry. That vacuum is what this
+experiment fills — in both directions, not only the direction the proposal points.
+**WHAT EXP-032 ALREADY ESTABLISHED, and is NOT re-opened here:**
+ * The brake is **insurance with a premium/claim shape**. It costs money in every ordinary year (y1 −$406, y3 −$576,
+   y4 −$158) and pays out in the one disaster year: **y2 −$22.38 → +$379.30, PF 0.9949 → 1.0974, maxDD 26.12% →
+   18.45%**, the only window in that experiment where DL's `pf_ex5` cleared 1.0. Train aggregate 814.94 → 234.36.
+ * **Post-hoc subtraction may never be used to price this mechanism.** It got y1's SIGN wrong and was off by $579 on
+   Train. Every cell here is a SINGLE-PASS simulation for that reason.
+ * **The 2% daily gate is NESTED inside the streak gate at the deployed geometry** — 0 of 42 vetoes were daily-only, so
+   arms L and DL were byte-identical. That is a property of 3/24, not a law; §3(g) measures whether it survives
+   loosening. It is a by-product, never a decision metric, and never an argument about the daily gate itself.
+ * **The mechanism works and its correctness is not under test** (field-verified 2026-08-18/19; the 2026-07-23 fix that
+   connected `record_trade_close` to real close events is confirmed).
+ * **The live episode of 2026-08-18/19 remains descriptive.** n=3 closes, one halt; rule 6's floor is 100. It is the
+   trigger for this family, never corroboration inside it. "Gold ran 124 points while we were halted" stays
+   unavailable as a cost, for EXP-032 §0's reason (the Council was never invoked on those bars).
+**SPEC STATUS, read from `trading_system_summary_v2.md` §3.3 line 280 BEFORE writing this entry, because it decides who
+may act on any result:** the row **"แพ้ติดกัน 3 ไม้ | หยุด 24 ชั่วโมง" carries NO `[adjustable]` tag** (the 2%-daily row
+on line 278 and the 8%-drawdown row on line 281 both do), and **`consecutive_loss_halt_hours` is not a config key at
+all** — it is the `CircuitBreaker.__init__` default 24.0 and `scripts/run_shadow_loop.py:375` never passes it (re-read
+this session; G3C re-asserts it mechanically). Moving either number is therefore a **spec amendment the user decides
+and signs, plus a `src/` change adding the key**, per rule 10 and EXP-032 §6.2. This entry refuses in advance to be
+cited as that amendment's authority; it can only inform it.
+**THE HONEST PRIOR, RECORDED BEFORE THE RUN — what I actually expect and why.**
+ 1. **Most likely outcome: NO cell is eligible, and the recorded conclusion is "3/24 cannot be shown to be improvable
+    on this evidence."** The reasoning is mechanical: `max_consecutive_losses → ∞` and `halt_hours → 0` are both
+    literally "no brake", and EXP-032 already measured that no brake is $580 richer on Train. So the Train net$ surface
+    is *expected* to rise monotonically toward the C0 corner. That is not an optimum being discovered; it is EXP-032's
+    result re-expressed along an axis. §4(d2) rejects it in advance, on the same ground EXP-031 rejected its edge
+    optimum.
+ 2. **The n axis should matter more than the h axis.** Raising n from 3 to 5 changes how OFTEN the brake arms;
+    shortening h from 24 to 6 only changes how long each arming lasts — and EXP-032 measured that single-pass halts are
+    already far shorter than the brake-free book suggests (longest 23–47h vs 83–107h), because blocking entries removes
+    the losses that would have extended them. So h is doing less work than it looks like it is, and if any interior
+    structure exists at all I expect it along h at low n, not along n.
+ 3. **y2's protection should degrade faster than the premium falls.** y2's claim was paid by the brake arming *often*
+    during a clustered-loss regime. EXP-022 §2 measured the worst 3-consecutive-loss run at cap 1.5 as −4.2% of equity;
+    requiring five clustered losses before acting means the account eats roughly that much more before any protection
+    starts. My expectation is that **n=5 and n=6 lose most of the y2 claim while recovering only part of the premium**
+    — i.e. the trade is worse than proportional. If that is what the numbers show, "5 ไม้ ถูกกว่า" will be TRUE and
+    still not a reason to move.
+ 4. **The daily gate's nesting should partially break at the loose corner.** At n=6/h=6 the streak gate covers far less
+    calendar time, so I expect the first non-zero count of `daily_loss`-only vetoes in this log. Small, and a by-product.
+ 5. **Loosening should IMPROVE Gate-1 exposure** — trade counts climb back toward C0's 266/254/233/254 (fixing the y3
+    193-trade shortfall) and, per EXP-032's unexplained finding that the brake makes maxDD *worse* in 3 of 4 windows,
+    maxDD should improve too. **I expect this and I am recording in advance that it is not an argument** (§6.3): it is
+    the strategy being tuned to the referee through the back door.
+ 6. **The 1.7 SE bar will almost certainly not be cleared by anything.** EXP-032 moved $580 with |t| = 0.21, because
+    the money lives in the trade count, not in a per-trade expectancy shift. I expect every cell's |t| here to be well
+    under 1. §4(f) pre-registers what follows from that, so a large dollar difference cannot be silently upgraded into
+    an edge claim afterwards.
+
+### 1. SCOPE, ACCOUNT CONTEXT, CONVENTION
+Train y1 2021-07-22→2022-07-21, y2 2022-07-22→2023-07-21, y3 2023-07-22→2024-07-21; Val y4 2024-07-22→2025-07-21.
+$3,000 per-year anchored equity, `min_lot_risk_cap_pct` 1.5, `risk_per_trade_pct` 1.0, all-24h session, be/trail OFF
+(struct+time on), `swing_pivot_bars` 3, `shield.duplicate_signal_cooldown_hours` 4.0, complete cost model (spread +
+min-1-spread slippage + EXP-018 swap −53.2/+36.8, commission $0.00 on this Standard account). Production path only, and
+the **real `CircuitBreaker` class driven, never reimplemented** — EXP-032's injection verbatim (see §2).
+**CONVENTION: C0 news-mechanisms-OFF on both sides**, this log's universal lineage, so every cell stays comparable to
+the anchors 266/254/233/254. Same declared limitation as EXP-030/031/032: live runs full news modeling, which changes
+which trades exist and therefore which streaks form. That does not bias the CELL COMPARISON (the overlay is absent
+from every cell equally), but absolute numbers are quoted in the C0 world.
+**`daily_loss_limit_pct` 2.0 stays ARMED in every candidate cell** — parity with live, as the user required, even
+though EXP-032 measured it inert at 3/24. `max_drawdown_halt_pct` 8.0 is observed-never-acted-on exactly as in EXP-032
+(§2's truncation argument is unchanged and is not re-argued). **The Test year 2025-07-22 → 2026-07-21 is NOT touched
+under any outcome**; `load_window` refuses `y5*` and the refusal was re-verified this session.
+
+### 2. THE GRID, WHY IT WAS EXTENDED RATHER THAN SHRUNK, AND THE TRAP SPECIFIC TO IT
+**One coupled pair, one 2D grid (rule 3):** `max_consecutive_losses` × `consecutive_loss_halt_hours`.
+
+| | h=6h | h=12h | h=24h | h=48h |
+|---|---|---|---|---|
+| **n=2** | · | · | `n2_h24` | · |
+| **n=3** | `n3_h6` | `n3_h12` | **`n3_h24` = DEPLOYED BASELINE** | `n3_h48` |
+| **n=4** | `n4_h6` | `n4_h12` | `n4_h24` | · |
+| **n=5** | `n5_h6` | `n5_h12` | `n5_h24` | · |
+| **n=6** | `n6_h6` | `n6_h12` | `n6_h24` | · |
+
+Plus **C0 = no brake at all**, carried as a **REFERENCE ANCHOR, never a candidate** (EXP-031's OFF-anchor precedent).
+**14 candidate cells** (13 genuinely new; `n3_h24` re-runs EXP-032's DL arm and is the baseline every delta is measured
+against), plus the C0 row.
+**THE USER PROPOSED 4×3 = 12 (loosen-only). TWO CELLS WERE ADDED AND THE REASON IS PRE-REGISTERED:** on a loosen-only
+grid the statement "looser is better" **cannot be falsified**, and it is also the *expected* reading of EXP-032's own
+result, so such a grid can do little except re-derive a known fact while looking like a discovery. `n2_h24` (tighter
+count) and `n3_h48` (longer halt) are the deployed cell's missing neighbours on the other side of both axes. They buy
+two things the 12-cell grid cannot: (1) rule 5's plateau test needs neighbours on BOTH sides, and without them the
+baseline sits on a grid corner and its own plateau status is unanswerable; (2) they arm §4(d3)'s **noise detector** —
+if tightening and loosening BOTH look better than the deployed cell on Train, the surface has no interior structure and
+nothing may be presented, whatever the individual criteria say. Cost: 6 extra runs. No cell the user asked for was
+dropped.
+**THE TRAP THIS GRID CARRIES, stated before the run.** `n → ∞` is "no brake". `h → 0` is "no brake". **A surface that
+improves monotonically as n rises or as h falls is therefore NOT an optimum — it is the surface sliding into the C0
+limit**, i.e. EXP-032's premium restated along an axis. EXP-031 rejected exactly this shape ("a cell that is best only
+at an endpoint — or drifting monotonically toward the OFF anchor — cannot demonstrate an interior plateau and is
+REJECTED on that ground alone"), and the same rule binds here. It is checked mechanically in `--mode pool`, and it is
+the reason C0 sits on the surface at all rather than being quoted from memory.
+**PATH DEPENDENCE: every cell is a SINGLE-PASS simulation**, for the four reasons EXP-032 §2 listed and then MEASURED
+(slot occupancy, streak state feeding back on itself, equity compounding into lot sizes at the min-lot floor, and the
+daily gate's own denominator). EXP-032's naive-vs-single-pass table is the permanent evidence; no post-hoc subtraction
+appears anywhere in this experiment.
+
+### 3. WHAT THE RUN MUST DELIVER
+ (a) **Per cell, per window and pooled Train**: trades, net$, PF, avgR, maxDD%, `pf_ex5`, win rate, exit mix.
+ (b) **Versus the BASELINE CELL `n3_h24`** (not versus C0 — the question is "versus what we deploy"): Δnet$, ΔavgR
+     with the **unpaired** SE `sqrt(se_a² + se_b²)` and its t, and the share of entry timestamps shared with the
+     baseline book (EXP-032 found only 80.4% Train / 74.3% Val shared between C0 and DL — a quarter of the book is
+     *different* trades, not missing ones, and that is expected to repeat here).
+ (c) **Versus C0**, as `gap_to_C0_recovered_pct` — how much of the $580.58 Train premium each cell hands back.
+ (d) **Halt census per cell**: intervals, halted share of calendar hours AND of available H1 bars (the two differ by
+     weekends and by any data gap — see §6.9), longest single halt, gate split.
+ (e) **Blocked-signal census**, DESCRIPTIVE ONLY and labelled as such wherever quoted, with EXP-032's warning attached:
+     in y1 the census said the blocked population was +0.317R while the portfolio said the brake cost $406. The census
+     is colour; the portfolio is the answer.
+ (f) **Gate-1 exposure per cell and window**, reported honestly: trade count vs the **200** floor, maxDD vs the **15%**
+     ceiling, `pf_ex5` vs **1.0**. Baseline already fails y3 (193 trades) and breaches 15% in three of four windows.
+     **Read, never moved (rule 8); and see §6.3 on why an improvement here is not an argument.**
+ (g) **BY-PRODUCT: did the daily gate's nesting survive?** The veto-reason split per cell, and specifically the count
+     of `daily_loss`-only vetoes. Not a decision metric, and not evidence about the daily gate's own setting.
+ (h) **Runtime per cell** (`elapsed_s`), so a scope decision, if one is ever needed, is made on measured time.
+
+### 4. THE PRE-REGISTERED CRITERIA
+Every number below is fixed BEFORE the run and is evaluated MECHANICALLY by `--mode pool`, so no verdict can be argued
+into existence afterwards.
+**Deciding surface metric: pooled Train net$.** Justified and limited in the same breath: EXP-032 proved avgR is nearly
+powerless on this mechanism (a $580 move produced |t| = 0.21) because the effect is on trade COUNT, so net$ is the only
+quantity that actually varies — **and it carries no error bar, so it may RANK cells and may never establish that a
+difference is real.** Both halves of that sentence are binding.
+ **(a) MATERIALLY CHEAPER ON TRAIN.** Cell Train net$ > baseline's **234.36**, AND ≥ **379.51** = baseline + 25% of the
+     **$580.58** premium the brake charges on Train (C0 814.94 − baseline 234.36). *Why a floor at all:* without one, a
+     $12 improvement on a single deterministic path would satisfy "cheaper", and a spec amendment is not worth $12. The
+     floor is tied to a measured quantity rather than a round number, and 25% is a declared judgement, not a discovery.
+ **(b) y2 — THE DISASTER YEAR — MUST STILL BE PROTECTED.** This is the criterion that makes the experiment honest,
+     because EXP-032 found the brake's ENTIRE value concentrated in y2. **A cheaper brake that lets y2 break again is a
+     FAILURE, not a success.** Two conditions, both required:
+   * **(b1) y2 net$ > 0.** Hard, binary, no tolerance. C0's y2 is **−$22.38** and the baseline's is **+$379.30**;
+     turning the losing year into a winning one is precisely the property the insurance bought, and PF > 1 is
+     equivalent to it, so PF needs no separate condition.
+   * **(b2) y2 maxDD% ≤ 22.3.** The measured benefit is **26.12 → 18.45 = 7.67pp**; the 22.3% ceiling is the
+     **midpoint** between the unprotected and the protected state, so **up to 3.84pp — exactly HALF the measured
+     protection — may be given back.** *Whose judgement this is and why:* this is **the system owner's risk decision
+     of 2026-08-20**, not a statistical finding. He is willing to sell back half the drawdown protection in the one
+     year the brake paid out, in exchange for a chance to stop paying the premium the other three years charge
+     ($406 / $576 / $158). That is a legitimate owner's trade-off between tail protection and running cost, and the
+     role's job is to price it honestly, not to overrule it.
+     **RECORDED CAVEAT, which does not weaken the criterion but must travel with every cell that clears it:** at a
+     22.3% ceiling y2 sits roughly as far from the unprotected 26.12% as from the fully-protected 18.45%. **A cell
+     that clears (b2) must therefore be described as "half the y2 protection sold back", NOT as "y2 is still
+     protected".** This wording is MANDATORY in the results section and in any summary of them; the harness emits it
+     as `b2_MANDATED_WORDING` on every passing cell so it cannot be dropped in transcription. (My own proposal was a
+     21.0% ceiling = two-thirds retention, on the argument that at the midpoint the word "protected" stops meaning
+     anything. The owner chose the midpoint. Both positions are recorded; the criterion that BINDS is 22.3.)
+     **PROVENANCE AND TIMING, recorded because it is what keeps this criterion pre-registered rather than a moved
+     goalpost:** the ceiling was relaxed from 21.0 to 22.3 by the user on **2026-08-20**, **after** EXP-032's numbers
+     were known (26.12 / 18.45 / +$379.30 — which is what made an informed judgement possible at all) and
+     **BEFORE any EXP-033 number existed** — no cell of this grid had been run, no fidelity gate had been read, and
+     the harness constant was changed in the same edit as this paragraph, before the pre-registration was committed.
+     A threshold moved after seeing a result is a moved goalpost; a threshold moved after seeing the PRIOR
+     experiment's result and before running this one is an informed prior. This is the second kind, and the sequence
+     is written down so a later reader can check it rather than take it on trust.
+   * **REPORTED BUT NOT GATED: y2 `pf_ex5`.** The baseline's is **1.0052** — knife-edge against the 1.0 reference.
+     Gating on it would make the verdict hinge on the fifth decimal of a robustness diagnostic. It is reported for
+     every cell and it decides nothing.
+   * **Honest limitation of (b), stated now:** maxDD is ONE path's realisation with no error bar, and y2 is ONE regime.
+     (b2) is a guardrail on a single number, not a measurement of protection in general. A backtest cannot measure
+     insurance value (§6.2); (b) only checks that the specific, measured y2 payout is not thrown away.
+ **(c) PER-YEAR CONSISTENCY.** The cell must beat the baseline's net$ in **≥ 2 of the 3 Train windows**, and must
+     **flip no baseline-positive Train window into a loss** (this bites on y3, +$197.51 under the baseline; y2 is
+     already covered by (b1)). A cell whose whole improvement comes from one year is a regime artefact, which is the
+     bar that killed EXP-017's X0.7/Y4 cell and is applied symmetrically here.
+ **(d) INTERIOR PLATEAU — and the three ways this grid can fail it.**
+   * **(d1) Rule 5 neighbourhood:** the cell's ±1-grid-step neighbours in BOTH axes (where they exist on the grid) must
+     be within **15%** of it on Train net$.
+   * **(d2) DRIFT-TO-C0 REJECTION:** a cell is REJECTED if Train net$ is **strictly increasing along the whole n-axis
+     of its h-row** (n=3<4<5<6) or **strictly increasing as h falls** (24<12<6) in its n-column. n→∞ and h→0 are both
+     "no brake"; a monotone climb toward either is the surface flowing into the C0 anchor, not a plateau. Same ground
+     as EXP-031's edge-optimum rejection. **This is the single most likely way this experiment ends** (§0 prior 1).
+   * **(d3) NOISE DETECTOR:** if the TIGHTER falsification cells (`n2_h24`, `n3_h48`) beat the baseline on Train at the
+     same time as any looser cell does, the surface improves in both directions at once — the signature of noise, not
+     of structure — and **NO cell may be presented, whatever the per-cell criteria say.**
+ **(e) SAMPLE FLOORS AND GATE-1 EXPOSURE.** Rule 6: no conclusion from any window below **100 trades**; a cell that
+     drops a window below it is reported "insufficient sample", never extrapolated. Gate-1 exposure per §3(f) is
+     REPORTED for every cell with the gates untouched (rule 8).
+ **(f) THE SE BAR: 1.7**, on the pooled avgR difference versus the baseline cell, Train and Val reported separately.
+     Rule 7 accounting in §5 gives `sqrt(ln 18)` = **1.700**. **What follows from it is pre-registered here, because
+     this is the bar this family systematically fails:** if no cell clears 1.7 — which §0's prior 6 expects — then **no
+     cell may be described as having better expectancy than 3/24**, and the honest summary is "the dollar differences
+     are trade-count arithmetic on a single path; the per-trade effect is not resolvable at this sample." A cell may
+     still be PRESENTED to the user under (a)–(e) as a cost/protection trade-off, but it must be presented with that
+     sentence attached.
+**VALIDATION PROTOCOL (rule 2), enforced by the harness and not by good intentions.** Train is swept and read FIRST.
+Criteria (a)–(e) are evaluated on **Train only**, producing at most **3 eligible cells**. Validation (y4) is then run
+**once, for those named cells plus the baseline** — `--mode sweep` REFUSES a Val window unless `--cells` names them,
+because sweeping all 15 rows on y4 and choosing afterwards is selection on Validation. **If no cell is eligible,
+Validation is NOT run at all** and this family's Val touch stays unspent.
+
+### 5. RULE 7 — MULTIPLE-TESTING ACCOUNTING FOR THE "circuit-breaker parity" FAMILY
+EXP-032 spent **4** (C0/D/L/DL, no threshold varied). EXP-033 adds **14** candidate cells, of which **13 are genuinely
+new** (`n3_h24` re-runs EXP-032's DL and adds no fresh chance to get lucky; C0 is a re-run anchor, not a config bet).
+**Cumulative: 17 on the honest count, 18 on the conservative count that charges the baseline re-run.**
+`sqrt(ln 17)` = 1.683, `sqrt(ln 18)` = **1.700**. The **conservative 1.700 is adopted**, which confirms the **1.7** bar
+proposed for this experiment (that proposal's arithmetic, `sqrt(ln 16)` = 1.665 for a 12-cell grid, was also correct;
+the extra two falsification cells are what move it to 1.700). Consistent with this log's practice of taking the
+stricter of the rule-of-thumb and the standard bar: 1.7 > EXP-032's 1.6 and > EXP-031's 1.6. N = 18 ≤ 20, so no
+walk-forward confirmation is *required* by rule 7 — but note that the bar applies to the **best** cell out of 14, which
+is exactly the situation the rule exists for.
+**Test budget: this family's one-touch Test allowance is UNSPENT and this experiment does NOT spend it.** It will not
+be spent to confirm a rejection, and it cannot be spent to support a spec amendment without a separate, named USER
+decision with its own pre-registration.
+
+### 6. WHAT CANNOT FOLLOW FROM THIS EXPERIMENT (BINDING, WHATEVER THE NUMBERS SAY)
+ 1. **THIS EXPERIMENT CANNOT ADOPT ITS OWN RESULT.** Spec §3.3's "แพ้ติดกัน 3 ไม้ | หยุด 24 ชั่วโมง" row has no
+    `[adjustable]` tag and `consecutive_loss_halt_hours` is not a config key. Any change is a **spec amendment the user
+    decides and signs**, plus a `src/` change adding the key and passing it from `run_shadow_loop.py`, plus its own
+    pre-registration (rule 10). No `config/base.yaml` edit and no `src/` edit follows from any cell of this grid. The
+    best possible outcome here is a well-priced menu handed to the user. **Provenance of this clause, stated
+    precisely because the rest of this entry is careful about provenance:** it derives from spec §3.3 and rule 10, it
+    was restated to the operator before the run, and it was carried into this file by the assistant — the USER was
+    told about it and did not object, but was never asked to confirm it and did not. It binds because the spec and
+    rule 10 bind, not because anyone signed it. (An earlier draft of this clause claimed the user confirmed it
+    explicitly; that claim was wrong and is corrected here rather than quietly deleted.)
+ 2. **A BACKTEST CANNOT MEASURE THE VALUE OF INSURANCE, BY DEFINITION.** What this grid prices is the brake's behaviour
+    against **2021-2025 price history under a correctly-functioning system**. The events a circuit breaker exists for —
+    a broken feed, a regime that never appears in four years of gold, a bug deployed yesterday — are absent from the
+    data by construction. Today's own repo is the example: commit **`69da4ed` (2026-08-20)** fixed a LIVE-only defect
+    that had silently dropped every bar closing during a halt for roughly four weeks, inflating ATR on the first bar
+    back. No backtest of any geometry would have shown it. **Therefore, even if a looser cell is measurably cheaper on
+    this history, the remaining question — how much protection to carry against what the history does not contain — is
+    a RISK DECISION belonging to the user, not a result belonging to this log.**
+ 3. **NO PROMOTION-GATE OR CIRCUIT-BREAKER THRESHOLD CHANGE, IN ANY DIRECTION.** The 200-trade floor, PF 1.3 floor, 15%
+    DD ceiling, `pf_ex5` 1.0, `daily_loss_limit_pct` 2.0, `max_drawdown_halt_pct` 8.0 and `live_downgrade_pct` 15 are
+    untouched and unproposed. **Any instruction to relax a gate so a result passes is refused and the refusal is logged
+    (rule 8)** — recorded here in advance so the refusal predates the number. **AND THE BACK DOOR IS CLOSED TOO:**
+    §0's prior 5 expects loosening to *improve* Gate-1 exposure (more trades, lower maxDD). **That improvement is NOT
+    an argument for loosening.** Weakening a safety mechanism so the strategy clears the referee's bar is tuning to the
+    referee by another route, and it is refused on exactly the same ground as moving the bar itself.
+ 4. **THE NESTING BY-PRODUCT IS NOT A FINDING ABOUT THE DAILY GATE.** Whatever §3(g) shows, nothing here licenses
+    changing, removing or "simplifying" `daily_loss_limit_pct` 2.0. A gate that does not bind at today's sizing is
+    precisely the gate that binds after a sizing change.
+ 5. **GATE 3 IS STILL NOT SIMULATED** (EXP-032 §2's truncation and human-restart arguments are unchanged and are not
+    re-argued). Silence about the 8% halt is not endorsement of it, in either direction.
+ 6. **ONE MECHANISM ONLY (rule 3).** No news modeling, no session filter, no stop geometry, no TP/trailing, no Council
+    threshold, no Shield parameter, and no change to `daily_loss_limit_pct` or `max_drawdown_halt_pct` in any cell.
+ 7. **THE TEST YEAR IS NOT TOUCHED**, under any outcome, including a spectacular one. Re-pricing this log's reference
+    numbers (or the honest Test baseline, 309 trades / PF 1.1116) in a brake-modeled world remains EXP-032 §6.5's
+    separate USER decision.
+ 8. **"NO CELL IS ELIGIBLE" DOES NOT MEAN "3/24 IS OPTIMAL".** If the surface drifts to C0 and everything is rejected
+    under (d2), the honest conclusion is **"3/24 cannot be shown to be improvable on this evidence, and the evidence
+    that could show it does not exist in a backtest"** (rule 9: a negative result is a result). It is specifically NOT
+    "3/24 is proven right", and it is NOT "the brake is free" — EXP-032 measured its Train price at $580.58 and that
+    number stands.
+ 9. **THE (b2) WORDING RULE IS BINDING.** Any cell that clears the 22.3% ceiling has **sold back up to half the
+    measured y2 drawdown protection** and must be reported in those words. Writing "y2 is still protected" about such
+    a cell would misrepresent the owner's own trade-off back to him, which is the specific failure mode this rule
+    exists to prevent. The harness emits `b2_MANDATED_WORDING` and the give-back in pp and as a % of the measured
+    benefit on every passing cell.
+ 10. **THE LIVE EPISODE STAYS DESCRIPTIVE** (n=3, rule 6 floor 100), and the ~23 bars the pre-`69da4ed` live path
+     lost per halt are a live-path cost this experiment structurally cannot measure. The backtest walks a contiguous
+     frame, so no cell here is affected by that bug — and no cell prices its consequences either. Halted time is
+     reported against BOTH calendar hours and available H1 bars so a data gap can never inflate a halt percentage.
+
+### 7. RUN PLAN, RUNTIME, AND WHAT WOULD BE DONE IF SCOPE HAD TO BE CUT
+Phase 0 (gates, per Train window): `--mode fidelity --window <w>` — delegates G1/G2/G3/G4 to EXP-032's own fidelity
+mode (C0 anchors 266/254/233, field-by-field null-injection identity, production breaker semantics, decision-instant
+invariants), then runs **G3C** (parameterised semantics for all 14 cells: (n−1) losses do not trip, the n-th does,
+still halted 1s before h, released exactly at h, a further loss extends by h, a win resets, and — for the baseline cell
+— **passing `consecutive_loss_halt_hours=24.0` explicitly is indistinguishable from production's omitting it**) and
+**G5** (the baseline cell must reproduce EXP-032's DL row for that window: 220/219/193 trades, −342.45/+379.30/+197.51
+net$, PF 0.8941/1.0974/1.0638, maxDD 20.83/18.45/19.44). **If G5 fails, the grid is being measured against a moving
+baseline and the experiment stops.** Any gate failure stops it.
+Phase 1 (Train): `--mode sweep --window y1_2021-22|y2_2022-23|y3_2023-24` → 15 rows each (14 cells + C0) = **45 runs**,
+runnable one window at a time. Phase 2: `--mode pool` on the Train rows → the §4 criteria, evaluated mechanically.
+Phase 3 (Val), **only if §4 yields eligible cells**: `--mode sweep --window y4_VAL_2024-25 --cells <≤3 eligible>,n3_h24`
+→ ≤ 4 runs, then pool again.
+**RUNTIME: no scope cut is proposed.** EXP-032's 16 runs completed inside its sweep step's file-timestamp window
+(~4 minutes for 4 windows), implying roughly 15-20s per run; 45 Train runs is therefore expected in the 12-20 minute
+range and the Val phase is trivial. `elapsed_s` is recorded per cell so this estimate is replaced by measurement on the
+first window. **If a cut ever becomes necessary it will be PROPOSED first and, if taken, written into the results as an
+explicit line naming exactly which cells were dropped and why** — never taken silently. The two cheapest legitimate
+cuts, named now so they cannot be invented later: (i) drop the C0 row from the sweep and cite EXP-032's recorded C0
+numbers instead (−3 runs, costs the freshly-measured drift-to-C0 endpoint); (ii) run the h=6 column last (−12 runs),
+since §0's prior 2 expects the h axis to carry less. Neither is taken by default.
+**WHAT WAS RUN WHILE WRITING THIS ENTRY, disclosed for completeness:** only gate machinery that touches no market data
+— G3C was executed against the real `CircuitBreaker` on synthetic close sequences for all 14 cells (14/14 pass, journal
+stub installed and restored), the pooling/eligibility code was exercised on fabricated rows, and the three refusals
+(Val-without-`--cells`, unknown cell id, `y5*`) were verified to fire. **No window of price data was loaded, no
+backtest was run, and no cell of this grid has a number.**
