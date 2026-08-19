@@ -8233,11 +8233,30 @@ with a stated way to settle it, not smoothed over. Rule 10: no spec-bounded quan
 question the nesting finding raises is handed to the user rather than answered here.
 
 ## EXP-033 2026-08-20 — STREAK-BRAKE GEOMETRY: is "3 losses / 24 hours" the right SHAPE, and what does loosening it cost the one year the brake earned its keep? (CONTINUATION of the "circuit-breaker parity" family: EXP-032)
-Status: **PRE-REGISTERED (results pending).** Everything from this line down to `### EXP-033 RESULTS` was written and
-COMMITTED, together with a results-free `experiments/exp033_streak_brake_geometry_harness.py`, **before any fidelity
-gate, cell, census or pooled number of this experiment existed**; only a RESULTS section and this Status line may be
-added afterwards. **This experiment CANNOT produce an ADOPT** — see §6, which is binding regardless of what the numbers
-say. Its deliverable is a cost/protection MAP handed to the user for a spec decision, not a recommendation.
+Status: **REJECTED — NO CELL ELIGIBLE (0 of 13). `max_consecutive_losses` stays 3, the halt stays 24 hours, and NO
+menu is offered, because nothing cleared the pre-registered bar.** All fidelity gates PASSED in all three Train
+windows, including G3C's 155/155 parameterised semantics per window and **G5, which reproduced EXP-032's DL arm to the
+cent in every window** (220/219/193 trades, −342.45/+379.30/+197.51) — so the baseline did not move and every delta is
+meaningful. **Two independent pre-registered kill switches fired.** (d1): **all 13 cells fail the ±15% plateau test**,
+not one has neighbours within the band. (d3): the **noise detector fired** — the TIGHTER cell `n3_h48` (+979.89) and 11
+looser cells both beat the deployed cell, i.e. the surface improves in both directions at once. An independent check
+not pre-registered confirms it: the 14 cells **do not rank consistently across years** (Spearman on net$ y1↔y2 **+0.02**,
+y2↔y3 **−0.24**, y1↔y3 +0.52), and the per-axis swings ($184–746) are as large as the entire brake-free Train book
+($814.94). Best |t| anywhere is **0.629** against the 1.7 SE bar. **The answer to the question that prompted this: the
+best cell on Train is `n3_h48` — a LONGER halt, not a shorter one — and SHORTENING the halt is what puts y2 back into
+loss (n3_h12 −$11.51, n3_h6 −$97.90, n5_h12 −$33.21), while "5 losses at 24h" does keep y2 positive (+$237.46). None
+of it is usable, because it sits on a surface just measured to have no structure.** Two by-products worth the entry:
+the deployed cell is **14th of 15 on Train net$ and 1st of 15 on y2 net$**, EXP-032's insurance shape reappearing more
+sharply; and **the daily gate’s nesting BREAKS once the brake is loosened** (baseline 0/0/0 daily-only vetoes → `n6_h6`
+12/12/19), the first time in this log the 2% limit ever blocked a signal on its own. Validation was NOT run (the
+harness refuses it with no eligible cell) and this family’s Val touch stays UNSPENT; the Test year was NOT touched.
+No `config/base.yaml` change, no `src/` change, no gate moved. See `### EXP-033 RESULTS` below.
+Originally: PRE-REGISTERED (results pending). Everything from this line down to `### EXP-033 RESULTS` was written and
+**COMMITTED (`21d716c`), together with a results-free `experiments/exp033_streak_brake_geometry_harness.py`, before any
+fidelity gate, cell, census or pooled number of this experiment existed**; only the RESULTS section and this Status
+line were added afterwards. **This experiment CANNOT produce an ADOPT** — see §6, which is binding regardless of what
+the numbers say. Its deliverable is a cost/protection MAP handed to the user for a spec decision, not a
+recommendation.
 
 ### 0. THE QUESTION, WHO ASKED IT, WHAT IS ALREADY CLOSED, AND THE HONEST PRIOR
 **The user's question, in full:** is `max_consecutive_losses: 3` with a 24-hour halt the right setting? The user
@@ -8529,3 +8548,200 @@ since §0's prior 2 expects the h axis to carry less. Neither is taken by defaul
 stub installed and restored), the pooling/eligibility code was exercised on fabricated rows, and the three refusals
 (Val-without-`--cells`, unknown cell id, `y5*`) were verified to fire. **No window of price data was loaded, no
 backtest was run, and no cell of this grid has a number.**
+
+### EXP-033 RESULTS (run 2026-08-20) — **REJECTED. NO CELL ELIGIBLE (0 of 13). The 3-loss / 24-hour geometry stands, not because it was shown to be right, but because the surface around it was shown to have no structure.**
+
+**FIDELITY GATES — all three Train windows, all PASS; no deciding number was read before them.**
+G1/G2/G3/G4 delegated to EXP-032's own fidelity mode, unmodified: C0 anchors reproduced exactly (**266 / 254 / 233**
+trades, PF **1.0159 / 0.9949 / 1.2020**, maxDD **14.4879 / 26.12 / 12.2659%**, net **+64.07 / −22.38 / +773.25**);
+**G2 `byte_identical: true`** in all three; G3 **13/13**; G4 **`signal_calls_inside_an_open_position` = 0** (1,485 /
+1,628 / 1,645 decisions), `closes_fed == trades` (266/254/233), worst equity residual **5e-07**; would-be anomaly
+events 36 / 34 / 29, matching EXP-032's counts, all captured by the stub — zero Telegram, zero production-journal rows.
+**G3C (new): 14 cells × 11 checks = 155/155 in every window.** Each cell verified against the REAL class: the (n−1)th
+loss does not trip, the nth does, still halted 1s before h, **released exactly at h**, a further loss extends by h from
+that loss, a win resets and the counter re-arms. Including the check that legitimises the baseline cell at all:
+**passing `consecutive_loss_halt_hours=24.0` explicitly is indistinguishable from production's omitting it** (halt
+state compared at 7 probe instants × 6 closes). 65 would-be anomaly events per window during G3C, all stubbed.
+**G5 (new): the baseline cell reproduced EXP-032's DL arm TO THE CENT in all three windows** — 220 / 219 / 193 trades,
+net **−342.45 / +379.30 / +197.51**, PF **0.8941 / 1.0974 / 1.0638**, maxDD 20.8275 / 18.4491 / 19.4418 (recorded to
+2dp as 20.83 / 18.45 / 19.44). **The baseline did not move, so every delta in this grid means something.** This was
+the gate the experiment was most likely to die on and it is the reason the rest is readable.
+
+**THE TRAIN SURFACE — all 15 rows, per window (net$ / PF / maxDD% / trades) and pooled.**
+
+| row | y1 2021-22 | y2 2022-23 | y3 2023-24 | **Train net$** | trades |
+|---|---|---|---|---|---|
+| **C0** (no brake) | +64.07 1.0159 14.49 266 | −22.38 0.9949 26.12 254 | +773.25 1.2020 12.27 233 | **814.94** | 753 |
+| n2_h24 | −237.19 0.9237 15.27 211 | +155.90 1.0464 19.32 198 | +165.92 1.0578 18.94 182 | 84.63 | 591 |
+| **n3_h48** | +66.03 1.0203 13.11 207 | +122.33 1.0377 21.35 187 | +791.53 1.2875 9.49 174 | **979.89** | 568 |
+| **n3_h24 (DEPLOYED)** | −342.45 0.8941 20.83 220 | **+379.30 1.0974 18.45 219** | +197.51 1.0638 19.44 193 | **234.36** | 632 |
+| n3_h12 | +4.06 1.0011 16.56 248 | −11.51 0.9972 23.49 237 | +317.04 1.0921 18.10 212 | 309.59 | 697 |
+| n3_h6 | +47.91 1.0124 14.78 256 | −97.90 0.9758 24.25 240 | +329.30 1.0982 16.24 212 | 279.31 | 708 |
+| n4_h24 | +227.72 1.0614 10.38 244 | +256.63 1.0661 16.52 228 | +266.02 1.0814 19.55 202 | 750.37 | 674 |
+| n4_h12 | +38.14 1.0097 14.01 260 | +34.42 1.0081 23.94 245 | +301.01 1.0823 16.58 226 | 373.57 | 731 |
+| n4_h6 | +175.52 1.0443 12.29 259 | +94.37 1.0221 21.67 247 | +460.71 1.1278 15.30 224 | 730.60 | 730 |
+| n5_h24 | +46.36 1.0121 12.65 257 | +237.46 1.0566 18.87 241 | +414.92 1.1154 16.15 219 | 698.74 | 717 |
+| n5_h12 | +47.66 1.0119 14.47 263 | −33.21 0.9923 26.02 249 | +371.81 1.0949 18.64 236 | 386.26 | 748 |
+| n5_h6 | +75.15 1.0187 15.15 264 | +95.59 1.0217 22.90 253 | +613.82 1.1609 12.54 235 | 784.56 | 752 |
+| n6_h24 | +104.36 1.0267 13.68 261 | +133.08 1.0321 21.03 239 | +353.00 1.0998 15.80 224 | 590.44 | 724 |
+| n6_h12 | +61.76 1.0153 14.57 266 | +27.66 1.0064 23.48 247 | +401.80 1.1074 16.79 233 | 491.22 | 746 |
+| n6_h6 | +68.86 1.0170 14.33 265 | +30.26 1.0069 23.77 252 | +576.13 1.1570 13.04 229 | 675.25 | 746 |
+
+**THE RANKING, AND A READING TRAP THAT WAS ACTUALLY FALLEN INTO WHILE REPORTING THIS EXPERIMENT.**
+Train net$, ranked: **1. `n3_h48` 979.89 · 2. C0 814.94 · 3. n5_h6 784.56 · 4. n4_h24 750.37 · 5. n4_h6 730.60 ·
+6. n5_h24 698.74 · 7. n6_h6 675.25 · 8. n6_h24 590.44 · 9. n6_h12 491.22 · 10. n5_h12 386.26 · 11. n4_h12 373.57 ·
+12. n3_h12 309.59 · 13. n3_h6 279.31 · 14. `n3_h24` (DEPLOYED) 234.36 · 15. n2_h24 84.63.**
+**TWO DIFFERENT DENOMINATORS LIVE ON THIS TABLE AND THEY MUST NOT BE MIXED:**
+ * **12 of 13 cells beat the DEPLOYED cell** — the deployed geometry is 14th of 15.
+ * **1 of 14 cells beats C0** — only `n3_h48`. **C0, "no brake at all", is 2nd of 15.**
+The first draft of this session's report stated "8 of 14 cells beat C0", which is **wrong**; it had silently
+substituted the beats-the-baseline count for the beats-C0 count. It was caught in review against the raw sweep file
+before anything was written here. **Recorded deliberately, in the same spirit as EXP-032's post-hoc-subtraction
+warning:** the corrupted version supports the sentence *"loosening the brake beats having no brake"*, which **this
+data does not say**, and it would have inverted the entire reading of the drift-to-C0 prior. Any future reader
+comparing cells must state which anchor a "beats" claim is against.
+
+**THE VERDICT, CRITERION BY CRITERION — evaluated mechanically by `--mode pool`, not argued afterwards.**
+
+| cell | Train net$ | %gap to C0 | (a) | (b1) | (b2) | (c) | (d1) | (d2) | (e) | t vs 1.7 | ELIGIBLE |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| n3_h48 | 979.89 | 128.4 | ✓ | ✓ | ✓ | ✓ | **✗** | ✓ | ✓ | 0.629 | **no** |
+| n5_h6 | 784.56 | 94.8 | ✓ | ✓ | ✗ | ✓ | **✗** | ✓ | ✓ | 0.194 | **no** |
+| n4_h24 | 750.37 | 88.9 | ✓ | ✓ | ✓ | ✓ | **✗** | ✓ | ✓ | 0.331 | **no** |
+| n4_h6 | 730.60 | 85.5 | ✓ | ✓ | ✓ | ✓ | **✗** | ✓ | ✓ | 0.240 | **no** |
+| n5_h24 | 698.74 | 80.0 | ✓ | ✓ | ✓ | ✓ | **✗** | ✓ | ✓ | 0.160 | **no** |
+| n6_h6 | 675.25 | 75.9 | ✓ | ✓ | ✗ | ✓ | **✗** | ✓ | ✓ | 0.140 | **no** |
+| n6_h24 | 590.44 | 61.3 | ✓ | ✓ | ✓ | ✓ | **✗** | ✓ | ✓ | 0.103 | **no** |
+| n6_h12 | 491.22 | 44.2 | ✓ | ✓ | ✗ | ✓ | **✗** | ✗ | ✓ | 0.066 | **no** |
+| n5_h12 | 386.26 | 26.2 | ✓ | ✗ | ✗ | ✗ | **✗** | ✗ | ✓ | −0.049 | **no** |
+| n4_h12 | 373.57 | 24.0 | ✗ | ✓ | ✗ | ✓ | **✗** | ✗ | ✓ | −0.077 | **no** |
+| n3_h12 | 309.59 | 13.0 | ✗ | ✗ | ✗ | ✗ | **✗** | ✗ | ✓ | −0.066 | **no** |
+| n3_h6 | 279.31 | 7.7 | ✗ | ✗ | ✗ | ✗ | **✗** | ✓ | ✓ | −0.070 | **no** |
+| n2_h24 | 84.63 | −25.8 | ✗ | ✓ | ✓ | ✗ | **✗** | ✓ | ✓ | −0.175 | **no** |
+
+Counts: (a) 9 pass · (b1) 9 · (b2) 6 · (c) 8 · **(d1) 0 of 13** · (d2) 9 · (e) 13 (rule 6's 100-trade floor met
+everywhere; smallest window is `n3_h48` y3 at 174) · **(f) 0 of 13 — the largest |t| in the entire grid is 0.629
+against the 1.7 bar**, exactly as §0's prior 6 predicted.
+
+**WHY EVERYTHING FAILS, AND IT IS NOT A NEAR MISS.**
+ 1. **(d1) PLATEAU: 13 of 13 cells fail, none marginally.** No cell anywhere on this grid has its ±1-step neighbours
+    within 15%. Two examples: `n4_h24` = 750.37 sits next to `n3_h24` = 234.36 (−69%) and `n4_h12` = 373.57 (−50%);
+    the grid's best cell `n3_h48` = 979.89 sits next to `n3_h24` = 234.36 (−76%). **Adjacent settings — one grid step
+    apart in a single parameter — differ by two to four hundred per cent of each other.** That is not a surface with
+    an optimum on it; it is a surface where the location of the optimum is decided by which trades happened to fall
+    inside which halt window.
+ 2. **(d3) THE NOISE DETECTOR FIRED, exactly as pre-registered.** Tighter cells beating the deployed cell:
+    **`n3_h48`**. Looser cells beating it: **11 of the remaining 12**. Improvement in both directions at once is the
+    signature of an unstructured surface, and §4(d3) binds: **no cell may be presented, whatever the individual
+    criteria say.** This is what makes the verdict a hard zero rather than "nothing quite cleared the bar".
+ 3. **INDEPENDENT CONFIRMATION, not pre-registered and therefore reported as corroboration rather than as a test:**
+    the 14 cells **do not rank consistently from year to year.** Spearman correlation of per-window net$ across the 14
+    cells: **y1↔y2 = +0.02, y2↔y3 = −0.24**, y1↔y3 = +0.52. A cell that is good in one year carries essentially no
+    information about whether it is good in the next. The per-axis swings are the same story in dollars: **h at n=3
+    swings $745.53, n at h=24 swings $665.74, n at h=12 only $181.63** — swings comparable to the entire brake-free
+    Train book of $814.94, produced by moving one safety threshold by one step.
+ 4. **(d2) drift-to-C0 fired on the whole h=12 row** (n3 309.59 < n4 373.57 < n5 386.26 < n6 491.22, strictly
+    increasing toward the no-brake limit), which rejects those four cells on that ground alone.
+
+**THE ANSWER TO THE QUESTION THAT PROMPTED THIS EXPERIMENT — stated plainly, then immediately qualified.**
+The user asked for **more losses allowed (5) and a SHORTER halt**. On the Train surface:
+ * **The single best cell in the whole grid is `n3_h48` — the halt made LONGER (48h), not shorter.** It is also the
+   only cell that beats having no brake at all. It gets there by halting **22.5–32.4% of available bars** and trading
+   only **568** times (vs 753 with no brake).
+ * **Shortening the halt is what puts y2 — the one year the brake exists for — back into loss:** `n3_h12` **−$11.51**,
+   `n3_h6` **−$97.90**, `n5_h12` **−$33.21**. Three of the four cells that break y2 are short-halt cells.
+ * **"5 losses at 24 hours" does keep y2 positive** (+$237.46, maxDD 18.87%) while recovering 80% of the premium — the
+   most sympathetic reading available for the user's proposal, and it still fails (d1) and (d3).
+ * **NONE OF THIS IS USABLE.** It sits on a surface that has just been measured to have no structure: neighbours
+   differ by 50–76%, cells do not rank across years, and the best |t| is 0.629. **A number that would reverse if the
+   grid had been run on a different three years is not a basis for changing a safety mechanism.**
+
+**THE (b2) CELLS AND THEIR MANDATORY WORDING (§4(b2), §6.9).** Six cells cleared the 22.3% y2 drawdown ceiling. Every
+one of them **gives back part of the measured y2 drawdown protection and must be described that way — "protection sold
+back", never "y2 is still protected"**: `n4_h24` −1.93pp (better than the deployed cell), `n5_h24` +0.42pp (5.5% of
+the benefit), `n2_h24` +0.87pp (11.3%), `n6_h24` +2.58pp (33.6%), `n3_h48` +2.90pp (37.9%), `n4_h6` +3.22pp (42.0%).
+**None of them is eligible and none is offered.** The accounting is recorded so that a future proposal cannot quote
+"it passed the y2 test" without also quoting what it sold.
+
+**THE INSURANCE SHAPE, SHARPER THAN IN EXP-032.** Ranked by y2 net$, the deployed cell is **1st of 15 (+$379.30)**
+with the second-lowest y2 drawdown (18.45%, beaten only by `n4_h24`'s 16.52%) — and it is **14th of 15 on Train
+net$**. **The deployed geometry is close to the worst cell on cost and the best cell at the one thing the mechanism
+exists to do.** Two cautions attached in the same breath: (i) y2 is a single window and it is the window criterion (b)
+is defined on, so this is not independent confirmation of anything; (ii) given the noise finding, "n3_h24 is the best
+y2 protector" is a fact about 2022-23, not a property of the setting.
+
+**BY-PRODUCT 1 — THE DAILY GATE'S NESTING BREAKS, AND IT BREAKS EXACTLY WHERE EXP-032 SAID IT MIGHT.**
+Daily-gate-only vetoes per window (y1/y2/y3): deployed `n3_h24` **0 / 0 / 0** — reproducing EXP-032's finding that at
+the deployed geometry the 2% daily limit never blocks a signal on its own. Loosen the streak gate and it starts
+binding: `n4_h24` 4/8/7, `n5_h24` 3/10/7, `n6_h24` 8/10/10, `n5_h6` 15/12/10, **`n6_h6` 12/12/19**. **This is the
+first time in this log that the 2% daily loss limit has ever blocked a Council signal by itself.** It confirms
+EXP-032's own reading — the nesting is a property of the CURRENT geometry and sizing, not a law — and it is exactly
+why §6.4 forbids reading "the daily gate is redundant" out of either experiment. Halted share of available bars runs
+from **29.2–32.4% (`n3_h48`)** down to **1.4–2.2% (`n6_h6`)**, with the deployed cell at 18.3–19.5%.
+**BY-PRODUCT 2 — GATE-1 EXPOSURE IMPROVES WHEN THE BRAKE IS LOOSENED, AND THAT IS NOT AN ARGUMENT.** Windows below the
+200-trade floor: deployed **1**, `n4_h24`/`n5_h24`/`n6_h24`/`n5_h6`/`n6_h6` **0**, `n3_h48` **2** (207/187/174).
+Windows breaching the 15% DD ceiling: deployed **3**, most loosened cells **1–2**. §0's prior 5 predicted this and
+§6.3 pre-emptively refused it: making a safety mechanism weaker so the strategy clears the referee's bar is tuning to
+the referee through the back door. **Recorded as a finding; no gate moved, none proposed.**
+**BY-PRODUCT 3 — PATH DEPENDENCE REPRODUCES.** Entry-timestamp overlap with the deployed book: `n3_h48` 78.5%,
+`n4_h24` 76.3%, `n5_h24` 73.2%, `n2_h24` 72.3%, `n6_h6` 68.4%. **A quarter to a third of each cell's book is
+different trades, not merely missing ones** — the single-pass requirement of §2 was not academic.
+
+**HONEST-PRIOR SCORECARD (§0, recorded before the run, scored without editing).**
+ 1. **"No cell will be eligible" — CORRECT.** 0 of 13. The stated mechanism (monotone drift into the C0 corner) was
+    **mostly right but not the operative one**: C0 does sit near the top of the surface (**2nd of 15**, beaten only by
+    `n3_h48`), so the no-brake limit is close to a ceiling as predicted — but what actually killed every cell was the
+    absence of any plateau and the two-directional improvement, not a clean monotone climb. (d2) fired on only one
+    row of four.
+ 2. **"The n axis matters more than the h axis" — WRONG, and squarely so.** The largest single swing is on the h axis
+    at n=3 ($745.53) and the grid's best cell is an h move in the direction opposite the user's proposal.
+ 3. **"y2's protection degrades faster than the premium falls" — WRONG on the n axis, RIGHT on the h axis.** Loosening
+    the loss count at h=24 kept y2 positive across the whole column (+256.63 / +237.46 / +133.08) while recovering
+    61–89% of the premium; it is SHORTENING the halt that breaks y2. The prior treated the two axes as one mechanism
+    and they behave oppositely.
+ 4. **"The daily gate's nesting will partially break at the loose corner" — CORRECT, and larger than expected**
+    (up to 19 daily-only vetoes in a window).
+ 5. **"Gate-1 exposure will improve when loosened" — CORRECT**, and pre-emptively refused as an argument.
+ 6. **"Nothing will clear the 1.7 SE bar" — CORRECT.** Max |t| 0.629.
+Recording this scorecard is the point of writing priors down: two of six were wrong, and the two wrong ones are
+precisely the ones that would have shaped a recommendation if the surface had been readable.
+
+**VERDICT: REJECT. NO CHANGE, AND NO MENU.**
+`max_consecutive_losses` stays **3**; the halt stays **24 hours**; `consecutive_loss_halt_hours` is NOT added to
+`config/base.yaml` and `src/` is untouched. **No cell is presented for a spec amendment, because none cleared the
+pre-registered bar** — and per §4's Val protocol, **Validation was not run at all**: the harness refuses a Val window
+with no eligible cell, so this family's **Val touch and its one-touch Test budget both remain UNSPENT.** No
+promotion-gate, circuit-breaker or drawdown threshold was moved or proposed for change.
+**WHAT THIS DOES AND DOES NOT ESTABLISH (§6.8, honoured):** it does **NOT** establish that 3/24 is optimal. It
+establishes that **the surface around 3/24 is unreadable at this sample** — neighbouring settings differ by 50–76%,
+cells do not rank across years (ρ +0.02 / −0.24), and no per-trade difference is resolvable (best |t| 0.629). The
+deployed setting is retained because **nothing here is evidence for moving it**, which is a different and weaker
+statement than "it is right", and it must be quoted as the weaker one. EXP-032's measured price of the brake
+(**−$580.58 on Train**) stands unchanged and is not made cheaper by this result.
+**AND THE PART A BACKTEST CANNOT DECIDE (§6.2) IS UNCHANGED BY ALL OF THE ABOVE:** even a clean surface would only
+have priced the brake against 2021-2025 gold under a correctly-functioning system. How much protection to carry
+against a broken feed, an unseen regime, or a defect deployed yesterday remains the owner's risk decision, informed by
+this log and not settled by it.
+
+### EXP-033 RULE COMPLIANCE
+Rule 1: full cost model in every cell (spread + min-1-spread slippage + EXP-018 swap; commission $0.00 on this
+account). Rule 2: the grid was swept and read on **Train only**; **Validation was never run** (the harness refuses a
+Val window without explicitly named eligible cells, and there were none), and the **Test year 2025-07-22 → 2026-07-21
+was NOT touched** — `load_window` refused `y5*` when invoked, verified this session. Rule 3: ONE coupled pair
+(`max_consecutive_losses` × `consecutive_loss_halt_hours`) as a single declared 2D grid; `daily_loss_limit_pct` and
+`max_drawdown_halt_pct` pinned at config values in every cell, and no news, session, stop-geometry, TP, Council or
+Shield parameter moved. Rule 4: pre-registered and committed (`21d716c`) with a results-free harness before any
+fidelity gate, cell or pooled number existed; the criteria were evaluated by code written before the run, and the
+(b2) ceiling's 21.0 → 22.3 relaxation is timestamped in §4(b2) as occurring after EXP-032's numbers and before any
+EXP-033 number. Rule 5: the plateau test was applied and **13 of 13 cells failed it**; no cell was rescued by
+argument, and the pre-registered two-directional noise detector was honoured rather than explained away. Rule 6: every
+scored window is 174–266 trades (≥100); the veto censuses and the live tape (n=3) decide nothing. Rule 7: family
+"circuit-breaker parity", cumulative **18**; the 1.700 = `sqrt(ln 18)` bar was fixed before the run and the largest
+|t| observed is **0.629**, reported as not resolvable rather than as zero. Rule 8: the referee was not tuned — the
+200-trade floor, 15% DD ceiling, `pf_ex5` 1.0, PF 1.3, and every circuit-breaker threshold are reported and left
+alone; the finding that loosening IMPROVES Gate-1 exposure was pre-emptively refused as an argument (§6.3) and that
+refusal is honoured here. Rule 9: the negative result is recorded in full, including the two priors that were wrong,
+the reading trap that a draft of this session's own report fell into, and the uncomfortable fact that the deployed
+setting ranks 14th of 15 on Train cost. Rule 10: no spec-bounded quantity was moved; the spec §3.3 row still carries
+no `[adjustable]` tag, `consecutive_loss_halt_hours` is still not a config key, and this entry produces no amendment
+and declines to be cited as evidence for one.
