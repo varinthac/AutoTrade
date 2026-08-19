@@ -7779,3 +7779,263 @@ cumulative **13** (5 genuinely new bets this pass); the 1.6 SE bar was set BEFOR
 "the default is already fine" for this exit stack. Rule 10: nothing in the grid is a spec-bounded quantity, and
 `sl_buffer_atr` / `sl_min_atr` / `sl_max_atr` / `shield.min_rr` / `max_positions_per_symbol` were all read and none
 moved. **Test year 2025-07-22 → 2026-07-21 NOT touched by any run in this experiment.**
+
+## EXP-032 2026-08-20 — CIRCUIT-BREAKER PARITY: what do gates 1 and 2 cost (or save) once they are MODELED in the backtest? (**A MEASUREMENT, NOT A TUNING EXPERIMENT** — NEW family "circuit-breaker parity"; sibling of EXP-018's swap parity and EXP-024 / EXP-027's news parity)
+Status: **PRE-REGISTERED (results pending)**. Everything from this line down was written and **COMMITTED, together with
+a results-free `experiments/exp032_circuit_breaker_parity_harness.py`, BEFORE any fidelity gate, arm, census or pooled
+number of this experiment existed**. Only a later `### EXP-032 RESULTS` section and a replacement Status line may be
+added afterwards. **Nothing in this experiment can produce a threshold change** — see §6, which is binding regardless
+of what the numbers say.
+
+### 0. THE QUESTION, THE TRIGGER EVENT, THE EXPLORATORY SCOPING THAT PRECEDED THIS, AND WHAT IS ALREADY CLOSED
+**Trigger (live paper tape, 2026-08-18/19).** Three closed trades in a row lost — id 22 `structure_invalidation`
+−$40.38, id 23 `time_stop` −$12.92, id 24 `stop_loss` −$34.63 — hitting `cfo.max_consecutive_losses: 3`. The breaker
+wrote `consecutive_loss_halt_until: 2026-08-19T17:59:05` and **blocked new entries for 24 server hours**, then released
+itself on schedule (verified on the tape: the 17:00 bar evaluated at 18:00 shows no block line and reaches the Council).
+Gold rose ~124 points during the halted window. **That episode is the reason this experiment exists and it is not
+evidence in it** (n=3, rule 6 floor is 100).
+**THE REAL QUESTION, AND IT IS A PARITY QUESTION, NOT A TUNING ONE.** Every backtest number in this entire log —
+including the honest Test baseline (309 trades, PF 1.1116) that Gate 1 is currently judged on — was produced by an
+engine **in which the circuit breaker does not exist**. Live has run it since the 2026-07-23 fix. So the log's numbers
+and the live system's numbers are measuring two different strategies, in exactly the same way they were before EXP-018
+priced swap and EXP-024/EXP-027 priced the two news mechanisms. **This experiment prices the brake.** Its deliverable
+is a number attached to every future comparison ("backtest PF is optimistic/pessimistic by X because the brake is
+absent"), not a recommendation.
+**WHAT IS ALREADY CLOSED AND IS NOT REOPENED HERE:**
+ * **Does the brake work?** Yes — field-verified on 2026-08-18/19 (trip, 24h block, self-release, other gates untouched:
+   daily loss −1.16% vs the 2% ceiling, `drawdown_halted: false`). The 2026-07-23 fix that first connected
+   `record_trade_close` to actual close events (the gate had been **silently non-functional since Phase 7**) is
+   confirmed working. Correctness of the mechanism is NOT under test.
+ * **"Gold ran 124 points while we were halted" is NOT a measured missed opportunity, and the tape cannot make it one.**
+   `orchestrator/shadow_loop.py` checks the breaker **before** `evaluate_council` and returns immediately, so the
+   Council was never invoked on those bars — there is no signal, no direction, no plan to point at. This is recorded
+   BEFORE any number so the live episode cannot be re-narrated afterwards as a cost this experiment "confirmed".
+ * **The thresholds themselves are OFF LIMITS (rule 8).** `daily_loss_limit_pct` 2.0, `max_consecutive_losses` 3,
+   `max_drawdown_halt_pct` 8.0, `live_downgrade_pct` 15 and the 24-hour halt duration are **held at their production
+   values in every arm**. No grid is run over any of them. See §6.
+ * **SPEC STATUS, read from `trading_system_summary_v2.md` §3.3 before any run, because it changes who may decide:**
+   the 2%-daily row and the 8%-drawdown row both carry `[adjustable]`; the row **"แพ้ติดกัน 3 ไม้ | หยุด 24 ชั่วโมง"
+   carries NO `[adjustable]` tag**, and `consecutive_loss_halt_hours` **is not a config key at all** — it is the
+   `CircuitBreaker.__init__` default 24.0, and `scripts/run_shadow_loop.py:375` never passes it. Moving either the
+   3-loss count or the 24-hour duration is therefore a **spec amendment plus a code change, and the user's decision**
+   (rule 10), not something a passing measurement could authorise even in principle.
+**THE EXPLORATORY SCOPING THAT MOTIVATED THIS ENTRY — recorded honestly, and it is NOT a result of this experiment.**
+Before this pre-registration existed, a scoping probe (`experiments/exp032_scoping_streak_probe.py`, carried into the
+repo unchanged for provenance) was run on the Train windows, with y4 read alongside as reference. It **replayed the
+consecutive-loss streak semantics POST HOC over the baseline (brake-absent) trade lists** and reported, approximately:
+halted **11–16% of calendar hours** per window, on the order of **~40 fresh triggers per year**, and a naively-blocked
+population with **avgR +0.007 on Train and +0.121 on y4**. Four things must be said in the same breath:
+ (i) it predates this pre-registration, so under rule 4 it is **exploratory only and can justify nothing**;
+ (ii) **it is not a counterfactual.** Subtracting trades from a book that was generated WITHOUT the brake assumes the
+      rest of the book is unchanged, and it is not (§2's path-dependence trap). The number it produces is neither the
+      cost nor the saving; it is an artefact of a filter;
+ (iii) its one legitimate output was **feasibility** — is there enough halted time and enough affected population for a
+      real single-pass measurement to clear rule 6? Answer: yes;
+ (iv) the sign it hints at (blocked trades roughly break-even on Train, mildly positive on y4) is **explicitly not the
+      prior being tested**; it will be contradicted or confirmed by the single-pass arms, and the honest prior below is
+      stated independently of it.
+**THE HONEST PRIOR, RECORDED BEFORE THE RUN.** The brake is expected to cost a little and to buy tail protection: it
+removes trading time indiscriminately (it cannot tell a bad streak from a bad market), and this log has repeatedly
+found that mechanisms which remove trades indiscriminately lose money (EXP-006, EXP-008 stages 1-2, EXP-017, EXP-021,
+EXP-031). A finding of "the brake costs a modest amount of expectancy and reduces the worst-window drawdown" is the
+expected outcome and is a complete, publishable result. **A finding that it costs a lot is ALSO not a reason to weaken
+it** (§6) — it would be a reason to state the parity gap loudly in every future Gate-1 reading.
+
+### 1. SCOPE, ACCOUNT CONTEXT, CONVENTION, AND THE LIVE WIRING READ FROM CODE
+Train y1 2021-07-22→2022-07-21, y2 2022-07-22→2023-07-21, y3 2023-07-22→2024-07-21; Val y4 2024-07-22→2025-07-21.
+$3,000 per-year anchored equity, `min_lot_risk_cap_pct` 1.5, `risk_per_trade_pct` 1.0, all-24h session, be/trail OFF
+(struct+time on), `swing_pivot_bars` 3, `shield.duplicate_signal_cooldown_hours` 4.0, complete cost model (slippage =
+min-1-spread, swap EXP-018 −53.2/+36.8, commission $0.00). Production path only: the real `run_backtest`, the real
+`_council_signal_fn`/`evaluate_council`, the real `check_risk_voice`, the real `Shield`, the real `evaluate_watchman`,
+plus EXP-022's fast-path shim for speed. **The circuit breaker is the REAL `autotrade.risk.circuit_breaker.
+CircuitBreaker` class, imported and driven — not reimplemented** (that is what makes this a parity measurement rather
+than a model of one; the scoping probe's hand-rolled streak replay is exactly what this experiment replaces).
+**CONVENTION DECLARED: C0 — news mechanisms OFF on both sides**, so every arm remains comparable to this log's
+universal anchors 266/254/233/254. Declared limitation, unchanged from EXP-030/EXP-031: live runs full news modeling,
+which changes which trades exist and therefore which streaks form; C0 does not bias the ARM COMPARISON (the same
+overlay is absent from every arm) but the absolute parity number is quoted in the C0 world, not the EP world. Adding
+news would move two mechanisms at once (rule 3) and is refused here.
+**LIVE WIRING, read before writing the harness so the injection points are parity choices rather than convenience:**
+ * `orchestrator/shadow_loop.py` (~583-600): every bar close → `record_equity(equity, peak, live_start, as_of,
+   floating_pnl = equity − balance)` → `check(clock)` → **if `blocks_new_entries`: log and `return` BEFORE the Council
+   is evaluated.** The gate is an entry gate only; open positions stay with the Watchman.
+ * `watchman/loop.py` (since the 2026-07-23 fix) and `execution/demo_adapter.py`'s self-close path both feed
+   `record_trade_close(pnl, closed_at)` — the funnel this experiment must reproduce completely (G3/G4).
+ * `scripts/run_shadow_loop.py:375` constructs it with `cfo.daily_loss_limit_pct` / `max_consecutive_losses` /
+   `max_drawdown_halt_pct` from `config/base.yaml` and **nothing else** — `consecutive_loss_halt_hours` and
+   `live_downgrade_pct` take constructor defaults.
+**SCOPE: Train + Val ONLY. The Test year 2025-07-22 → 2026-07-21 is NOT touched under any outcome** — the harness's
+`load_window` refuses `y5*` unconditionally and there is no `--allow-test` escape hatch.
+
+### 2. THE ARMS, THE GATES THAT ARE DELIBERATELY NOT MODELED, AND THE PATH-DEPENDENCE TRAP
+**Four arms, ONE mechanism family, no threshold varied (rule 3):**
+| arm | gate 1 (daily loss ≥2%) | gate 2 (3 consecutive losses → 24h) | meaning |
+|---|---|---|---|
+| **C0** | off | off | the baseline = **every historical number in this log** |
+| **D** | ON | off | gate 1 alone |
+| **L** | off | ON | gate 2 alone (the gate that actually fired live) |
+| **DL** | ON | ON | **live parity** (both entry-blocking gates as deployed) |
+C0 is the baseline and the anchor; DL is the parity cell; D and L exist so the parity number can be **decomposed**
+(and so the two gates' interaction — is DL ≈ D + L, or do they overlap heavily? — is measured rather than assumed).
+**THE PATH-DEPENDENCE TRAP, stated before the run because it is the entire methodological content of this experiment.**
+It is tempting (and the scoping probe did exactly this) to take the baseline trade list, mark which trades fall inside
+a halt window, and subtract them. **That is not the counterfactual and it will be wrong in at least four ways:**
+ 1. **Slot occupancy.** This is a single-position engine. Blocking entry X does not merely delete X — it frees the slot
+    for a trade that never existed in the baseline. EXP-029 Part A measured this channel directly (the population that
+    the occupied slot skips is worse by 0.39R/episode, t −5.9 on Train), so it is neither hypothetical nor small.
+ 2. **The streak state feeds back on itself.** A blocked trade cannot lose, so it cannot extend the halt; the trade
+    that takes its slot can. The halt schedule under the brake is NOT the halt schedule computed from a brake-free book.
+ 3. **Equity compounding → lot sizes.** Realized P&L drives `compute_lot_size`; a different book means different lots,
+    and at $3,000 with the min-lot floor binding, different lots mean a different *set* of takeable trades (EXP-022).
+ 4. **The daily-loss gate's own denominator** is the running equity, which is itself a function of the modified book.
+**Therefore every arm is a SINGLE-PASS simulation**: the breaker is fed inside the engine loop, at the moment trades
+close, and vetoes entries at the moment the signal is evaluated. The post-hoc-subtraction number will be reported
+ALONGSIDE the single-pass number for exactly one purpose — to quantify how wrong the naive method is, so the scoping
+figures in §0 are never mistaken for the answer.
+**GATE 3 (drawdown ≥ 8% from equity peak, one-way, manual restart) IS DELIBERATELY NOT SIMULATED. The reasons, before
+the run:**
+ (a) **It would truncate, not measure.** It never auto-clears; simulating it ends the window permanently at first
+     touch. Recorded maxDD is 14.49 / 26.12 / 12.27 / 9.99%, so **every Train window would terminate early**, leaving
+     samples that are both below rule 6's 100-trade floor and non-comparable across arms. The result would describe
+     *the arrival date of the first 8% drawdown*, not expectancy.
+ (b) **Its clearing condition is a human decision** ("ต้อง manual restart เท่านั้น"), which has no backtest analogue.
+     Any simulated resume policy would be an invented parameter — precisely the kind of thing this role refuses.
+ (c) It has never fired live.
+ **BUT it is not ignored:** the harness feeds honest equity/peak snapshots to the real class and **reports, per window
+ and per arm, whether and when gate 3 WOULD have latched**, without acting on it. That is a free by-product
+ measurement. **§6 binds the reading: "we did not simulate gate 3" may never be read as "gate 3 is safe to move".**
+**GATE 4 (equity ≥15% below live-start → downgrade to paper) is out of scope**: it is an adapter-switching signal for
+the orchestrator, not an entry gate, and it cannot change a trade list.
+**FIVE MODELING CHOICES, declared in advance because each is a parity judgement:**
+ (i) **Check time = bar CLOSE**, matching live (which evaluates when the H1 bar closes), i.e. the same convention
+     EXP-027 §3(b) established for news and the engine now uses for `news_signal_clock`. The engine's own `clock` sits
+     at bar OPEN; using it would shift every halt boundary by one bar.
+ (ii) **`closed_at` = the engine's exit bar timestamp** (bar open time of the exit bar), vs live's true broker close
+     timestamp. Sub-bar difference; it can move a halt's expiry by at most one H1 bar and its server-day bucket only
+     for a close in the midnight bar. Declared, not corrected.
+ (iii) **Floating P&L at the decision instant is structurally 0** in this engine: `signal_fn` is only called when flat.
+     Live's gate 1 does read floating loss while a position is open — but the gate is recomputed on every check and
+     only *blocks entries*, and live is also flat at every instant an entry is possible (`max_positions_per_symbol` 1).
+     So the two agree at the only instants the gate can act. **G4 measures this invariant rather than assuming it.**
+ (iv) **Equity denominator** = starting equity + realized P&L, i.e. the engine's own compounding equity; peak equity is
+     its running maximum; `live_start_equity` = the window's starting equity. G4 reconciles the fed series against the
+     returned trade list, which doubles as a check that no close escaped the funnel — the exact failure mode that made
+     this gate silently dead from Phase 7 to 2026-07-23.
+ (v) **The real class writes anomaly events on trip — and `journal.record_anomaly_event` NOTIFIES (Telegram) before it
+     writes, defaulting to the production DB path.** The harness replaces the `journal` reference inside the
+     circuit-breaker module with a counting stub for the duration of every run, and restores it after. **A backtest
+     must never emit a live alert or write a live journal row**; G3 asserts the stub is installed and reports the
+     would-be event counts instead.
+
+### 3. WHAT THE MEASUREMENT MUST DELIVER, AND THE BAR FOR CALLING A DIFFERENCE REAL
+There is **no ADOPT verdict available in this experiment** (§6); "the deciding metric" therefore means *what a complete
+answer must contain*, plus *when a difference may be called real rather than noise*.
+ (a) **The parity number: DL − C0**, per window and pooled Train / Val, in net$, PF, avgR, maxDD%, trade count and win
+     rate, with the **unpaired** SE `sqrt(se_a² + se_b²)` and its t. Unpaired is declared in advance and is the only
+     honest choice: the brake changes which trades exist, so no entry is "the same trade" across arms (identical
+     reasoning to EXP-030/EXP-031).
+ (b) **Decomposition: D − C0, L − C0**, and the additivity check `DL − (D + L − C0)`. Which gate carries the effect?
+ (c) **Halt census per arm and window**: fresh triggers, extensions, merged halted intervals, halted share of calendar
+     hours **and** of available H1 bars (the two differ by weekends and by any data gap — see §6's note on the
+     separately-tracked missing-bar issue), longest single halt, and the count of halts per window.
+ (d) **The blocked-signal census**: at every bar the brake vetoes, the Council is still evaluated **for observation
+     only** (its result is discarded, it cannot enter the book) so the vetoed population is describable at all: how
+     many vetoed signals, their direction mix, and a single-trade forward path following (fill at next bar open through
+     the real `_fill_entry_price`, then SL/TP first touch with the engine's own SL-before-TP same-bar precedence,
+     horizon 200 bars). **Declared limitation, in the same breath: this is NOT a portfolio counterfactual** — it
+     ignores slot occupancy, Watchman exits, Shield, and lot sizing, and it is gross of swap/commission. The portfolio
+     answer is (a); this census is descriptive colour, and it will be labelled as such in the results.
+ (e) **Gate-1 exposure, reported as a finding**: does any window's trade count under DL fall below the promotion gate's
+     **200-trade minimum**, and does any window's maxDD move across the **15%** ceiling? Baseline y1 already sits at
+     14.49% — a brake that reduces it is worth recording; a brake that pushes another window over it is worth recording
+     more. **Neither outcome licenses touching either number (rule 8, §6).**
+ (f) **The naive-vs-single-pass gap**: the post-hoc subtraction figure next to the single-pass figure, quantifying §2.
+ (g) **The carry-forward sentence** — the one line every future Gate-1 reading should cite: "the backtest's PF is
+     optimistic/pessimistic by X versus the deployed system, because the brake is absent from it."
+**Detectability bar: 1.6 SE** on the pooled avgR difference, pre-registered here, Train and Val reported separately.
+Rule 7 gives `sqrt(ln 4)` = 1.18 for this family's cumulative N = 4 (§5); **the stricter standard 1.6 is used anyway**,
+so a "the brake is expensive" claim cannot be made on a marginal t. A difference below the bar will be reported as
+"not distinguishable from noise at this sample", not as zero. **Rule 6 floors apply to every quoted conclusion**: any
+window or pooled split below 100 trades is reported as insufficient, and the live tape (n=3) decides nothing.
+
+### 4. FIDELITY GATES — run and read BEFORE any deciding number; any failure STOPS the experiment
+ **G1 — C0 anchors with the full harness installed and both gates OFF**, all four windows: **266 / 254 / 233 / 254**
+    trades, PF **1.0159 / 0.9949 / 1.2020 / 1.0961**, maxDD **14.4879 / 26.12 / 12.2659 / 9.9895%**, y4 net
+    **+$352.60**. (Cited from EXP-031 §5 G1, itself a reproduction of EXP-030 §5 G1.)
+ **G2 — NULL-INJECTION IDENTITY.** The unwrapped production `run_backtest` and the C0 arm (breaker constructed, fed
+    every close, checked at every decision instant, but never permitted to veto) must produce **trade lists that are
+    identical field-by-field** — entry/exit time, entry/exit price, exit reason, net$, R, lot. Equal counts alone would
+    pass while silently trading a different book, so counts are not the test. If G2 fails, the observation apparatus
+    itself perturbs the book and every later number is confounded: the experiment stops.
+ **G3 — CIRCUIT-BREAKER SEMANTICS PARITY**, driven against the REAL class with a synthetic close sequence, no price
+    data: (i) the 3rd consecutive loss trips and the 2nd does not; (ii) the halt expires exactly 24h after that 3rd
+    close, to the second; (iii) any win resets the counter; (iv) a further loss inside an active halt EXTENDS it;
+    (v) gate 1 trips at ≥2.0% of equity and is gone on the next server day; (vi) the constructed thresholds equal
+    `config/base.yaml`'s `cfo` block read at run time (2.0 / 3 / 8.0) and the halt duration is the **24.0 constructor
+    default, confirmed not to be a config key**; (vii) the anomaly-journal stub is installed, so **zero** live journal
+    writes and **zero** notifications occur, with the would-be event count reported instead.
+ **G4 — DECISION-INSTANT INVARIANTS**, measured per window on the C0 run: (i) **no `signal_fn` call occurs strictly
+    inside any open position's [entry_time, exit_time) interval** — the empirical proof of §2(iii)'s floating-P&L-is-0
+    claim; (ii) the equity value fed to the breaker at each decision instant **reconciles exactly** with starting
+    equity plus the net P&L of all trades closed before that instant, recomputed independently from the returned trade
+    list (this is simultaneously the **close-funnel completeness** check: closes fed == trades returned, the failure
+    class that made this gate dead for a whole phase); (iii) the day key used for the daily-loss bucket is the bar
+    timestamp's date, i.e. broker **server** day (UTC+3), the convention the spec §0 and the class docstring both
+    require.
+
+### 5. RULE 7 — MULTIPLE-TESTING ACCOUNTING
+**NEW family: "circuit-breaker parity".** Configs evaluated in this experiment: **4** (C0 baseline + D + L + DL).
+**Cumulative for this family = 4.** Critically, **none of the four varies a threshold** — all thresholds are pinned at
+their production values and the arms differ only in which already-specified gate is switched on, so the multiple-
+testing surface here is a 4-point measurement, not a search over a parameter space. `sqrt(ln 4)` = 1.18 < the standard
+1.6 bar, so §3's 1.6 stands unrelaxed. **Test budget: this new family's one-touch Test allowance is UNSPENT and this
+experiment does NOT spend it** — `load_window` refuses `y5*`. Any future proposal to re-price the honest Test baseline
+with the brake modeled is a *separate* USER decision with its own pre-registration (§6).
+Neighbouring parity families for the reader's map, none of them touched here: EXP-018 (swap), EXP-024 (news
+protection), EXP-027 (news entry blackout).
+
+### 6. WHAT CANNOT FOLLOW FROM THIS EXPERIMENT (BINDING, WHATEVER THE NUMBERS SAY)
+ 1. **No result licenses loosening the brake.** `daily_loss_limit_pct` 2.0, `max_consecutive_losses` 3,
+    `max_drawdown_halt_pct` 8.0, `live_downgrade_pct` 15 and the 24-hour halt duration are **not changed and not
+    proposed for change** by this experiment, in either direction. A finding that the brake costs money is a finding
+    about the *price of a safety mechanism*, which is information, not permission. Rule 8: the strategy changes, the
+    referee does not — and a circuit breaker is a referee.
+ 2. **The 3-loss / 24-hour row is not even config-shaped.** Spec §3.3 gives it no `[adjustable]` tag and
+    `consecutive_loss_halt_hours` is not a config key (constructor default 24.0; `run_shadow_loop.py` does not pass
+    it). Moving it requires a **spec amendment the user makes**, then a code change, then its own pre-registered
+    experiment (rule 10). This entry explicitly refuses to be cited as that amendment's evidence.
+ 3. **No promotion-gate change, in any direction.** If DL drops a window below the **200-trade** Gate-1 minimum, that
+    is recorded as a *finding about the strategy's trade supply under the deployed brake* — the floor stays 200, the
+    PF floor stays 1.3, the DD ceiling stays 15%, `pf_ex5` stays 1.0. **Any instruction to relax a gate so a result
+    passes is refused and the refusal is logged** (rule 8). Recorded here in advance so the refusal predates the number.
+ 4. **Gate 3 is not simulated (§2), and silence is not endorsement.** This experiment produces no evidence about the 8%
+    drawdown halt beyond "here is when it would have latched, had it been active"; it therefore cannot support any
+    claim that the 8% level is right, wrong, tight or loose.
+ 5. **No `config/base.yaml` change and no `src/` change follows automatically.** If the parity gap turns out to be
+    material, the only legitimate follow-up is a *separate USER decision* to model the circuit breaker in the backtest
+    by default — the EXP-018 (swap) / EXP-024+027 (news) precedent — and that follow-up would itself require re-pricing
+    the honest Test baseline, i.e. **a Test touch this experiment does not authorise**.
+ 6. **The live episode of 2026-08-18/19 stays descriptive.** n=3 closes and one halt window; rule 6's floor is 100. It
+    may be quoted as the trigger, never as corroboration. Its "gold ran while we were halted" reading remains
+    unavailable for the reason in §0 (the Council was never called).
+ 7. **The missing-bar bug is a SEPARATE work item, already fixed, and its cost is NOT included in this measurement.**
+    While this experiment was being scoped, the user found and fixed (commit `69da4ed`, 2026-08-20) a LIVE-only defect:
+    `orchestrator/shadow_loop.py` appended each closed bar to `self._history` *after* the kill-switch and
+    circuit-breaker gates, both of which return early — so **every bar that closed while the system was halted was
+    dropped from the in-memory series permanently**. The observed live impact of the 2026-08-18/19 halt was ~23 lost
+    bars, after which the first post-halt bar's true range was measured against a close 24 hours old, inflating ATR
+    and distorting stop placement. **Three consequences, recorded here so they are not conflated:**
+    (a) it is a live-path defect only — the backtest walks a contiguous CSV frame, so no arm in this experiment is
+        affected and no number here needs re-running because of it;
+    (b) it means the DEPLOYED system, before 2026-08-20, paid a halt cost that this experiment **structurally cannot
+        measure** — so whatever parity number comes out, it is the cost of the halt *as specified*, and the pre-fix
+        live tape carried an extra distortion on top of it;
+    (c) it is a second, independent instance of the same theme this family exists for: a mechanism that behaves
+        differently live than the model of it. Not evidence for or against any threshold.
+    Defensively and independently of that bug, §3(c) reports halted time against **both** calendar hours and available
+    H1 bars, so a data gap can never silently inflate a halt-duration percentage in this experiment's own numbers.
+ 8. **One mechanism only (rule 3).** No news modeling, no session filter, no stop geometry, no Council threshold and no
+    Shield parameter moves in any arm. The EXP-030 §7 stop-geometry audit remains unopened.
+ 9. **If the arms come out indistinguishable from the baseline**, the recorded conclusion is "the deployed brake is
+    approximately free over 2021-2025 at this trade frequency" — a valid and useful negative result (rule 9), and still
+    not a reason to change anything.
