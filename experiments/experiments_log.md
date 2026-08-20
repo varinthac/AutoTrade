@@ -8748,10 +8748,12 @@ and declines to be cited as evidence for one.
 
 ## EXP-034 2026-08-21 — POST-HALT RE-ARM: what is the loss counter WORTH at the instant the 24-hour halt expires? (CONTINUATION of the "circuit-breaker parity" family: EXP-032 / EXP-033)
 
-Status: **PRE-REGISTERED, NOT RUN — §4's criteria are the harness author's proposal AWAITING THE OWNER'S REVIEW
-(requested 2026-08-21).** Any change the review produces lands as an amendment commit BEFORE any fidelity gate, sweep
-row or pooled number exists, with its provenance recorded in §4 exactly as EXP-033 §4(b2) recorded its own history.
-Nothing below this line has been executed.
+Status: **RUN 2026-08-21 — REJECT, no arm eligible (0 of 2); the global kill is §4(d1) order consistency. See
+`### EXP-034 RESULTS` below.** The owner reviewed §4 and confirmed it UNCHANGED (b2 = 21.0) before the run, so no
+amendment commit was needed; the criteria that decided are byte-identical to the pre-registered commit (`ce8344a`).
+Originally: PRE-REGISTERED, NOT RUN — §4's criteria were the harness author's proposal awaiting the owner's review
+(requested 2026-08-21). Everything from this line down to `### EXP-034 RESULTS` was written and committed with a
+results-free harness BEFORE any number existed; only the RESULTS section and this Status line are added afterwards.
 
 ### 0. THE QUESTION, WHO ASKED IT, WHAT IS ALREADY CLOSED, A NAMING CORRECTION, AND THE HONEST PRIOR
 
@@ -8939,3 +8941,130 @@ Per Train window: `--mode fidelity` (G1–G4 delegated + G3D ×3 arms + G5a/G5b)
 Then `--mode pool` on the concatenated sweep output evaluates §4 mechanically. Val only per §4's protocol. Estimated
 cost: 4 rows × 3 windows + 2 extra G5 runs per window ≈ 18 full backtests — well under EXP-033's ~50. If scope had
 to be cut, the cut is the C0 reference re-run (its anchors are recorded), never an arm.
+
+### EXP-034 RESULTS (run 2026-08-21) — **REJECTED. NO ARM ELIGIBLE (0 of 2). The counter keeps its production semantics at expiry — not because k=1 was shown right, but because the three arms refuse to rank the same way in ANY two of the three years.**
+
+**FIDELITY GATES — all three Train windows, all PASS; no deciding number was read before them.**
+G1/G2/G3/G4 delegated to EXP-032's own fidelity mode, unmodified: C0 anchors reproduced exactly (**266 / 254 /
+233** trades, PF 1.0159 / 0.9949 / 1.2020, net +64.07 / −22.38 / +773.25, maxDD 14.4879 / 26.12 / 12.2659), G2
+`byte_identical: true`, G3 all pass, G4 worst equity residual **5e-07**; would-be anomaly events 36 / 34 / 29, all
+stubbed — zero Telegram, zero production-journal rows. **G3D (new): 3 arms × 3 windows, every check true**, including
+the trip geometry unchanged at 3/24, post-expiry tolerance exactly k per arm, a post-expiry win re-arming the full
+n=3, in-halt extension with re-valuation at the EXTENDED deadline, the boundary close AT the deadline counting as
+post-expiry, and `PostHaltResetBreaker(post_halt_reset=None)` indistinguishable from the plain class across the
+probe battery. **G5a: the baseline arm (PLAIN production class) reproduced EXP-032's DL arm TO THE CENT in all three
+windows** — 220 / −342.45 / 0.8941 / 20.8275 · 219 / +379.30 / 1.0974 / 18.4491 · 193 / +197.51 / 1.0638 / 19.4418.
+**G5b: the subclass with the mechanism DISABLED produced byte-identical trade lists (220 / 219 / 193 keys)** — so
+every B/C delta below is the re-arm semantics, not the injection. Run under `D:\AutoTrade\.venv\Scripts\python.exe`
+(the PATH `python` lacks sqlalchemy and cannot import the breaker — recorded for the next operator).
+
+**THE TRAIN SURFACE — all 4 rows, per window (net$ / PF / maxDD% / trades) and pooled.**
+
+| row | y1 2021-22 | y2 2022-23 | y3 2023-24 | **Train net$** | trades |
+|---|---|---|---|---|---|
+| **C0** (no brake) | +64.07 1.0159 14.49 266 | −22.38 0.9949 26.12 254 | +773.25 1.2020 12.27 233 | **814.94** | 753 |
+| **A_retrip1 (DEPLOYED)** | −342.45 0.8941 20.83 220 | **+379.30 1.0974 18.45 219** | +197.51 1.0638 19.44 193 | **234.36** | 632 |
+| C_retrip2 | −135.72 0.9614 13.95 235 | +124.31 1.0310 21.30 228 | +514.71 1.1586 14.90 202 | 503.30 | 665 |
+| B_retrip3 | −58.88 0.9842 13.76 240 | +100.67 1.0246 22.32 235 | +318.45 1.0943 20.50 205 | 360.24 | 680 |
+
+**THE RE-ARM CENSUS — prior 2 was WRONG BY AN ORDER OF MAGNITUDE, and it matters.** The pre-registration predicted
+the axis "bites rarely — single digits per window". Measured, baseline arm A: **55 / 54 / 53 halt trips per window,
+of which 33 / 32 / 39 — 60–74% — are IMMEDIATE re-trips** (one loss straight after a release; the losses_to_retrip
+histogram is all mass at 1). Under C the re-trips within tolerance drop to 10 / 14 / 13, under B to 4 / 9 / 11, and
+total trips fall 55→34→28 (y1), 54→38→32 (y2), 53→29→25 (y3). Halted share of available bars: **A 18.3–19.5% →
+C 9.7–13.1% → B 8.6–11.2%** — the re-arm axis controls roughly HALF of all halted time at the deployed geometry.
+Chained halts longer than 24h (longest 47h) exist ONLY under arm A. This is the largest single mechanism finding of
+the experiment: **production's brake spends most of its trips on immediate post-release re-halts**, and that time is
+exactly where its y2 protection lives (below).
+
+**THE VERDICT, CRITERION BY CRITERION — evaluated mechanically by `--mode pool`, not argued afterwards.**
+
+| arm | Train net$ | premium recovered | (a) | (b1) | (b2) | (c) | (e) | t vs 1.73 | ELIGIBLE |
+|---|---|---|---|---|---|---|---|---|---|
+| C_retrip2 | 503.30 | 46.3% | ✓ | ✓ (+124.31) | **✗** 21.30 > 21.0 | ✓ 2/3, no flip | ✓ | 0.097 | **no** |
+| B_retrip3 | 360.24 | 21.7% | **✗** < floor 379.50 | ✓ (+100.67) | **✗** 22.32 > 21.0 | ✓ 2/3, no flip | ✓ | 0.005 | **no** |
+
+ * **(d1) ORDER CONSISTENCY — THE GLOBAL KILL, and it is not close.** Per-window ranking of {A, C, B} by net$:
+   **y1: B > C > A · y2: A > C > B · y3: C > B > A. Zero of three window pairs agree on the full ranking** (the bar
+   was ≥1). Each Train year names a DIFFERENT arm as best, and the deployed arm is simultaneously last in two years
+   and first in the third. Whatever the per-arm criteria say, nothing may be presented from this surface.
+ * **(d2) axis shape: `interior_max_at_C` — a READABLE shape, and d2 passes.** The kill is d1 alone. Recorded
+   precisely because it is uncomfortable: the pooled surface LOOKS like a well-behaved interior optimum (forgive-one
+   beats both endpoints, +$268.94 over deployed, 46.3% of the premium recovered) — and the per-year decomposition
+   shows that look is manufactured by averaging three years that disagree about everything except C never being
+   last. A pooled interior max built from rankings B>C>A, A>C>B, C>B>A is one path's arithmetic, not structure.
+ * **(f)** max candidate |t| is **0.097** against the 1.73 bar (C0's own t vs baseline is 0.207) — exactly prior 1;
+   the per-trade effect is unresolvable, the dollar differences are trade-count arithmetic on a single path.
+
+**THE b2 CEILING DID NOT DECIDE THIS EXPERIMENT — recorded so the strict choice can be neither blamed nor
+credited.** The owner confirmed 21.0 (the harness author's proposal) over EXP-033's 22.3 before the run. C_retrip2's
+y2 maxDD is 21.2997: it fails at 21.0 and would have PASSED at 22.3 — **and it would still be ineligible**, because
+(d1) zeroes the list regardless and (f) failed as always. Under either ceiling the verdict is identical. The
+sold-back accounting travels with the numbers anyway: **C gives back 2.85pp = 37.2% of the measured y2 benefit,
+B gives back 3.87pp = 50.5%** — B at the 22.3 midpoint would have been exactly "half the protection sold back".
+
+**THE INSURANCE SHAPE, THIRD CONFIRMATION ON A THIRD AXIS.** Ranked by y2 — the disaster year — the deployed arm is
+**1st** (+$379.30, maxDD 18.45) and the loosening is MONOTONE destructive there: y2 net 379.30 → 124.31 → 100.67,
+y2 maxDD 18.45 → 21.30 → 22.32. The ordinary years prefer looser (A is last in y1 AND y3). This is EXP-032's
+premium/claim structure appearing on the re-arm axis: **the immediate re-halts that cost money in ordinary years are
+the same mechanism that keeps the disaster year protected** — 2022-23 is precisely the regime where "one loss after
+a release" keeps coming, and arm A is the only arm that chains halts (47h) through it.
+
+**BY-PRODUCTS.** (1) **The daily gate's nesting HELD: 0 daily-only vetoes in all 12 rows** — unlike EXP-033's
+loosening, because the 3/24 geometry is untouched here; the streak gate still covers the daily gate even with
+halted time halved. (2) **Gate-1 exposure improves under loosening again** (C keeps every window ≥ 200 trades and
+breaches 15% DD only in y2, vs the deployed arm's 1 sub-floor window and 3 breaches) — §4(e)'s pre-registered
+refusal applies: recorded as a finding, not an argument. (3) **Path dependence: entry overlap with the baseline
+83.0% (C) / 80.6% (B)** — prior 5 correct, higher than EXP-033's 68–79%, and still a fifth of each book is
+different trades. (4) Cosmetic: `halt.halt_intervals` merges contiguous halts and so undercounts vs the census's
+raw trips on arm A only (54 vs 55 in y1, 50 vs 53 in y3) — an interval-vs-event convention, affects no criterion.
+
+**HONEST-PRIOR SCORECARD (§0, recorded before the run, scored without editing).**
+ 1. **"No arm clears 1.73" — CORRECT.** Max candidate |t| 0.097.
+ 2. **"The mechanism bites rarely — single digits per window" — WRONG BY AN ORDER OF MAGNITUDE.** 25–55 trips per
+    window with 60–74% of baseline halts being immediate re-trips; the axis moves ~half of all halted time and C
+    recovered 46.3% of the premium. **The b2-strictness rationale (ii) — "the prize is smaller here" — rested on
+    this wrong prior and is hereby retracted; rationale (i) — chaining is y2's protection — is what the data
+    actually supports** (monotone y2 degradation; only arm A chains halts). Since the ceiling did not decide the
+    outcome (above), the wrong prior cost nothing this time — recorded anyway.
+ 3. **"B recovers premium in ordinary years, gives back y2 protection, C in between" — HALF RIGHT.** The y2 half is
+    exactly right and monotone. The cost half is wrong: the axis is NOT monotone toward looser — C beats B on Train
+    net$ (503.30 vs 360.24), B fails even the cost floor.
+ 4. **"Most likely verdict: REJECT on §4(d) order inconsistency" — CORRECT.** Zero agreeing pairs.
+ 5. **"Path overlap higher than EXP-033's 68–79%" — CORRECT.** 83.0 / 80.6%.
+ 6. **"The daily gate may start binding alone under B/C" — WRONG.** 0 of 12 rows; the nesting held completely.
+
+**VERDICT: REJECT. NO CHANGE, AND NO MENU.**
+The post-halt counter keeps its production semantics (kept at expiry; one post-release loss re-halts immediately).
+No spec amendment is proposed, `src/` and `config/` are untouched, and per §4's Val protocol **Validation was not
+run at all** — the harness refuses a Val window with no eligible arm, so this family's Val touch AND its one-touch
+Test budget both remain UNSPENT. **WHAT THIS DOES AND DOES NOT ESTABLISH (§7.6, honoured):** it does NOT establish
+that keeping the counter is optimal — C_retrip2's pooled numbers are better on every ordinary-year metric. It
+establishes that **the re-arm axis does not rank consistently across years at this sample** (three years, three
+different winners), which is the same disease EXP-033 measured on the neighbouring geometry axes, now confirmed one
+mechanism deeper. What it DOES establish, as a measurement independent of any verdict: production's brake spends
+60–74% of its trips on immediate post-release re-halts, those re-halts are roughly half of all halted time, and
+they are where the disaster-year protection concentrates. EXP-032's measured premium (−$580.58 Train) stands; this
+experiment now locates ~46% of it in the re-arm semantics — **located, priced, and left exactly where it is.**
+**Rule 7 standing consequence, restated from §6: the family count is now 20 — any further candidate in the
+"circuit-breaker parity" family mandates walk-forward confirmation.**
+
+### EXP-034 RULE COMPLIANCE
+Rule 1: full cost model in every row (spread + min-1-spread slippage + EXP-018 swap; commission $0.00). Rule 2: the
+arms were swept and read on **Train only**; **Validation was never run** (no eligible arm; the harness refuses a Val
+window without named cells) and the **Test year was NOT touched** — no window beyond y1/y2/y3 was ever passed to the
+harness. Rule 3: ONE mechanism (the post-halt counter value) on ONE axis; n=3, h=24, `daily_loss_limit_pct` and
+`max_drawdown_halt_pct` pinned and verified off the real object in every row; no other parameter moved. Rule 4:
+pre-registered and committed (`ce8344a`) with a results-free harness before any number existed; the owner confirmed
+§4 unchanged (b2 = 21.0) before the run, so no amendment commit was needed; every criterion was evaluated by code
+written before the run. Rule 5: the discrete-axis substitute registered in §4(d) was applied as written — (d2) found
+a readable shape and (d1) killed the experiment anyway; nothing was argued back. Rule 6: every scored window is
+193–266 trades (≥100); the census decides nothing. Rule 7: family cumulative **20**; bar 1.73 = `sqrt(ln 20)`; max
+candidate |t| 0.097, reported as unresolvable rather than as zero; the walk-forward tripwire for any 21st candidate
+is restated in the verdict. Rule 8: Gate-1 floors/ceilings and every breaker threshold reported and left alone; the
+improved exposure under loosening was pre-emptively refused as an argument and that refusal is honoured. Rule 9: the
+negative result is recorded in full, including the order-of-magnitude-wrong prior 2, the retraction of half the b2
+rationale built on it, and the uncomfortable fact that the pooled surface looks like a clean interior optimum until
+the per-year decomposition dissolves it. Rule 10: no spec-bounded quantity was moved; Appendix A §3.3 still carries
+no `[adjustable]` tag, the post-halt counter is still not a config key, and this entry produces no amendment and
+declines to be cited as evidence for one.
