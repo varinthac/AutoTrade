@@ -8745,3 +8745,197 @@ the reading trap that a draft of this session's own report fell into, and the un
 setting ranks 14th of 15 on Train cost. Rule 10: no spec-bounded quantity was moved; the spec §3.3 row still carries
 no `[adjustable]` tag, `consecutive_loss_halt_hours` is still not a config key, and this entry produces no amendment
 and declines to be cited as evidence for one.
+
+## EXP-034 2026-08-21 — POST-HALT RE-ARM: what is the loss counter WORTH at the instant the 24-hour halt expires? (CONTINUATION of the "circuit-breaker parity" family: EXP-032 / EXP-033)
+
+Status: **PRE-REGISTERED, NOT RUN — §4's criteria are the harness author's proposal AWAITING THE OWNER'S REVIEW
+(requested 2026-08-21).** Any change the review produces lands as an amendment commit BEFORE any fidelity gate, sweep
+row or pooled number exists, with its provenance recorded in §4 exactly as EXP-033 §4(b2) recorded its own history.
+Nothing below this line has been executed.
+
+### 0. THE QUESTION, WHO ASKED IT, WHAT IS ALREADY CLOSED, A NAMING CORRECTION, AND THE HONEST PRIOR
+
+**The user's proposal (2026-08-21, verbatim in intent):** pin the deployed geometry `n=3, h=24` (rule 3 — one
+mechanism per experiment) and vary ONLY what the consecutive-loss counter is worth when the halt expires. Three arms:
+A keeps the counter (production today), B clears it to 0, C the middle path — "แพ้อีกไม้เดียวยังไม่ติด แต่สองไม้ติด"
+(one more loss does not re-trip, two in a row do). Decision axis anchored on y2 survival, as in EXP-033.
+
+**What is already closed and NOT reopened here:** EXP-032 priced the deployed brake (Train −$580.58, the
+premium/claim insurance shape, y2 −$22.38 → +$379.30 / maxDD 26.12 → 18.45). EXP-033 measured the (n, h) surface
+around 3/24 and found it UNREADABLE (0 of 13 eligible, no plateau anywhere, improvement in both directions,
+cross-year rank ρ +0.02 / −0.24, max |t| 0.629). This experiment moves NEITHER n NOR h; both are pinned at 3/24 in
+every arm and G5a gates that the pin reproduces EXP-032's DL arm to the cent.
+
+**THE NAMING CORRECTION, made from the code before anything was run** (`src/autotrade/risk/circuit_breaker.py`
+187–205, 285–292): the counter survives the halt's expiry — only a WIN resets it — so today ONE post-halt loss
+re-trips a fresh 24 h halt immediately (counter 3 → 4 ≥ 3). The user's arm C said "ลดลง 1 เหลือ 2", but **with n=3 a
+post-halt counter of 2 is BEHAVIOURALLY IDENTICAL to keeping it at 3**: either value trips on the next loss
+(2+1 = 3 ≥ 3, 3+1 = 4 ≥ 3) and either resets to 0 on a win — the proposed "middle" cell would have been a silent
+duplicate of the baseline. The behaviour the user actually described requires counter := 1. **Arms are therefore
+DEFINED BY BEHAVIOUR — the post-halt re-trip tolerance k = how many consecutive losses after expiry re-trip the
+brake — and the counter value is derived (counter = n − k):**
+
+| arm | row_id | k | counter at expiry | meaning |
+|---|---|---|---|---|
+| A (BASELINE) | `A_retrip1` | 1 | kept (≥3) | production: one post-halt loss re-halts immediately |
+| C | `C_retrip2` | 2 | := 1 | one loss forgiven; two consecutive losses re-halt |
+| B | `B_retrip3` | 3 | := 0 | full re-arm; three fresh consecutive losses re-halt |
+
+plus **C0** (no brake at all), carried as a REFERENCE ANCHOR, never a candidate. **The axis is COMPLETE on both
+ends:** k=0 would mean "re-trip on zero losses" — a perpetual halt, nonsense — and k=3 is the maximum this mechanism
+admits. **Unlike EXP-033's n→∞ / h→0, arm B does NOT approach "no brake"** — it still halts 24 h on every fresh
+3-loss streak (it is, in fact, the semantics most off-the-shelf circuit breakers have). An endpoint optimum at B is
+therefore structurally meaningful and is NOT auto-rejected as C0-drift; the noise detectors appropriate to a 3-point
+axis are §4(d)'s order-consistency and V-shape tests instead.
+
+**HONEST PRIOR, recorded before any number exists, to be scored in the results section without editing:**
+ 1. **No arm clears the 1.73 SE bar.** This family has never resolved a per-trade effect (EXP-032 max |t| 0.21,
+    EXP-033 max |t| 0.629) and the mechanism here is strictly smaller than EXP-033's grid moves.
+ 2. **The mechanism bites rarely.** Arms diverge from the baseline ONLY when a halt expires AND the very next closes
+    are losses. Expected bite count: single digits per window (the §3 re-arm census measures it). Deltas likely
+    within one or two trades' worth of dollars — well inside single-path noise.
+ 3. **B recovers part of the premium in ordinary years and gives back y2 protection.** EXP-033 found that SHORTENING
+    the halt is what put y2 back into loss; chained/extended halting is plausibly the y2 payout mechanism, and B
+    weakens exactly the chaining. Expect y2 maxDD to rise under B, C in between.
+ 4. **Most likely verdict: REJECT on §4(d)** — the per-window orderings of {A, C, B} will not agree across years,
+    the same unreadability EXP-033 measured one axis over.
+ 5. **Path overlap with the baseline will be high** (books identical up to each window's first halt expiry followed
+    by a loss), higher than EXP-033's 68–79%.
+ 6. **The daily gate stays nested in arm A (0 daily-only vetoes, as measured twice); under B/C the extra post-halt
+    trading time may let it bind alone occasionally — expect single digits per window.** By-product, not a decision
+    metric.
+
+### 1. SCOPE, ACCOUNT CONTEXT, CONVENTION
+Identical to EXP-032/EXP-033 and delegated to the same code: $3,000 per-year anchored equity, full cost model
+(spread + min-1-spread slippage + EXP-018 swap; commission $0.00 on this Standard account), single-pass runs (the
+post-hoc-subtraction ban EXP-032 §2 proved is honoured by construction — every arm is its own full backtest), Train
+= y1/y2/y3, Val = y4 under §4's protocol only, **Test year 2025-07-22 → 2026-07-21 NOT touched under any outcome**
+(`load_window` refuses `y5*`; no escape hatch). Windows and data are EXP-032's; the spread-floor re-application and
+halt-bar fix (`69da4ed`) are inherited from the shared loader.
+
+### 2. THE ARMS, THE INJECTION, AND WHAT IS DELIBERATELY UNCHANGED
+**Live wiring read from code first** (same read as EXP-032 §1): `record_trade_close` increments the counter on every
+`pnl < 0` and re-arms `halt_until = closed_at + 24h` whenever the counter ≥ 3; a win sets it to 0; NOTHING clears it
+at expiry — `check()` merely stops reporting the halt once `now ≥ halt_until` (circuit_breaker.py:196–203, 285–292).
+So arm A needs no code at all: it is the plain production class, un-subclassed, and the baseline row owes nothing to
+harness additions.
+
+**Arms B and C cannot be expressed through constructor thresholds** — they change behaviour, not numbers — so the
+harness (`experiments/exp034_post_halt_rearm_harness.py`, committed results-free with this entry) defines
+`PostHaltResetBreaker(CircuitBreaker)` whose ONLY addition is `_consume_expiry`: at the first event (trade close or
+`check`) at or after `halt_until`, re-value the counter ONCE (B := 0, C := 1), clear the deadline, then delegate
+every decision to the parent's unmodified methods. The injection point is the ONE name (`e32.CircuitBreaker`)
+through which EXP-032's `ArmRun` and `_replay_gate_states`/`halt_timeline` construct the breaker. The patch is not
+trusted: `assert_arm` reads class, reset value and the four pinned thresholds back off the real object, and the
+null injection is GATED — §5-G5b requires a full-window run under `PostHaltResetBreaker(post_halt_reset=None)` to be
+byte-identical (via `_trade_key`) to the plain class's run, EXP-032's G2 philosophy applied to the subclass.
+
+**PINNED UNCHANGED in every arm, explicitly:** the in-halt extension semantics (a loss closing DURING the halt still
+extends it 24 h from that loss; the re-valuation happens at the FINAL extended deadline — G3D battery 3 proves it);
+the boundary convention (a close exactly AT the deadline is post-expiry — battery 4); a post-halt WIN re-arms the
+full n=3 in every arm (battery 2); `daily_loss_limit_pct` 2.0 armed at the production threshold; gate 3 observed,
+never acted on; gate 4 out of scope; every Council/Shield/Watchman/order parameter untouched. Arm rows run EXP-032's
+arm "DL" (both entry gates armed = live parity).
+
+### 3. WHAT THE RUN MUST DELIVER
+Per arm × window: full portfolio metrics + R-stats; the halt census (halted % of available bars) replayed under the
+arm's OWN semantics; the veto-reason split (daily-only vetoes = the nesting by-product); the blocked-signal census
+with its standing limitations; entry-timestamp overlap vs the baseline; **and the RE-ARM CENSUS this experiment adds:
+per window, the number of halt trips, releases, and the histogram of consecutive losses between a release and the
+next trip ("losses_to_retrip"), plus how often a win disarmed the watch.** That census is the measurement of prior 2
+— how often the axis actually bit — and it decides nothing.
+
+### 4. THE PRE-REGISTERED CRITERIA (harness author's proposal — the owner's review may amend BEFORE the run)
+Evaluated MECHANICALLY by `--mode pool`. **Deciding surface metric: pooled Train net$** — same justification and
+same limitation as EXP-033 §4, both binding: the effect lives in trade count, so net$ is what varies; it carries no
+error bar, so it may RANK arms and may never establish that a difference is real.
+ **(a) MATERIALLY CHEAPER ON TRAIN.** Arm Train net$ > baseline's **234.36** AND ≥ **379.51** = baseline + 25% of
+     the **$580.58** Train premium (C0 814.94 − 234.36). Anchors carried from EXP-033 (same cell, same windows);
+     G5a re-verifies the baseline before any deciding number is read.
+ **(b) y2 — THE DISASTER YEAR — MUST STILL BE PROTECTED.** The criterion that keeps this family honest: a cheaper
+     brake that lets y2 break again is a FAILURE.
+   * **(b1) y2 net$ > 0.** Hard, binary (C0 −$22.38, baseline +$379.30).
+   * **(b2) y2 maxDD% ≤ 21.0.** **This is the harness author's proposal, NOT yet the owner's decision — it is the
+     number under review.** 21.0 = retaining TWO-THIRDS of the measured 7.67pp benefit (18.45 + 7.67/3 = 21.01), i.e.
+     at most one-third sold back — DELIBERATELY STRICTER than EXP-033's owner-chosen midpoint 22.3, for two reasons
+     stated before any number exists: (i) EXP-033's one solid mechanism finding is that y2's protection lives in the
+     halt's time dimension (shortening the halt is what broke y2), and the re-arm axis weakens exactly that — the
+     post-disaster chaining; (ii) the prize is smaller here (prior 2: the mechanism bites rarely), and a smaller
+     recoverable premium justifies selling back less protection — the trade the owner priced at 22.3 was for a
+     potentially larger recovery. If the owner relaxes this to 22.3 (or elsewhere), the amendment lands before the
+     run with provenance, and the harness constant + mandated wording change in the same commit. A passing arm under
+     21.0 carries `b2_MANDATED_WORDING`: **"gives back up to ONE-THIRD of the measured y2 drawdown protection — say
+     'a third of the protection sold back', never 'y2 is still protected'."** y2 `pf_ex5` is reported, not gated
+     (baseline 1.0052 — knife-edge, same reasoning as EXP-033).
+ **(c) PER-YEAR CONSISTENCY.** Beats the baseline's net$ in ≥ 2 of 3 Train windows AND flips no baseline-positive
+     Train window into a loss (bites on y3 +$197.51 and y2 +$379.30).
+ **(d) 3-POINT-AXIS STRUCTURE — what replaces EXP-033's plateau band, and why.** Rule 5's ±15% neighbourhood test
+     protects against knife-edge optima on a CONTINUUM a live deployment could mis-land on. This axis is three
+     DISCRETE semantics — there is no continuum to mis-land on, and k is exact by construction — so the band test is
+     NOT applied; what CAN go wrong instead is reading structure into noise, and two mechanical detectors gate it:
+   * **(d1) ORDER CONSISTENCY:** rank {A, C, B} by net$ within each Train window; **at least one PAIR of windows must
+     agree on the full ranking.** If all three windows rank the arms differently, the axis is unreadable and NO arm
+     may be presented (the pre-registered analogue of EXP-033's post-hoc Spearman finding, promoted to a gate).
+   * **(d2) V-SHAPE / TIE DETECTOR:** on pooled Train net$ along k = 1→2→3, a V (C below both A and B — the half-step
+     hurts while the full step helps) or any tie is NOT structure; NO arm may be presented from such a surface.
+     Monotone-looser (A<C<B), monotone-tighter (A>C>B — baseline stands, (a) fails everywhere anyway) and
+     interior-max-at-C are the readable shapes.
+     Both (d1) and (d2) are GLOBAL kills, like EXP-033's (d3): they zero the eligible list whatever the per-arm
+     criteria say.
+ **(e) SAMPLE FLOORS AND GATE-1 EXPOSURE.** Rule 6: no conclusion from any window below **100 trades**. Gate-1
+     exposure (200-trade floor, 15% DD ceiling) REPORTED per window with the gates untouched (rule 8) — and §7.3's
+     refusal is restated now: improved Gate-1 exposure under a loosened brake is NOT an argument.
+ **(f) THE SE BAR: 1.73** (`sqrt(ln 20)`, §6) on the pooled avgR difference vs the baseline arm, unpaired
+     (EXP-032 §3(a)), Train and Val reported separately. Pre-registered consequence, as in EXP-033: if no arm clears
+     it — prior 1 — no arm may be described as having better expectancy than production, and any presented arm
+     carries the sentence "the dollar difference is trade-count arithmetic on a single path; the per-trade effect is
+     not resolvable at this sample."
+**VALIDATION PROTOCOL (rule 2), enforced by the harness:** Train is swept and read FIRST; criteria (a)–(e) produce
+at most **2 eligible arms**; Validation (y4) is then run ONCE for those named arms plus the baseline — `--mode sweep`
+REFUSES a Val window without `--cells`. **If no arm is eligible, Validation is NOT run** and the family's Val touch
+stays unspent (as it did in EXP-033).
+
+### 5. FIDELITY GATES — run and read BEFORE any deciding number; any failure STOPS the experiment
+ * **G1/G2/G3/G4** — delegated to EXP-032's `mode_fidelity`, unmodified (C0 anchors, byte-identical null injection
+   of the apparatus, production breaker semantics at 3/24, decision-instant invariants).
+ * **G3D — PER-ARM RE-ARM SEMANTICS** (new): against the REAL object of each arm on synthetic sequences — trip
+   geometry unchanged (2 losses no, 3rd yes; released exactly at 24 h); post-expiry j losses halt iff j ≥ k; a
+   post-expiry win re-arms the full n=3; in-halt extension unchanged with re-valuation at the extended deadline;
+   the boundary close AT the deadline is post-expiry; and `PostHaltResetBreaker(post_halt_reset=None)` is
+   indistinguishable from the plain class across the whole probe battery. All journal writes stubbed and counted.
+ * **G5a — BASELINE REPRODUCTION**: arm A (plain class) reproduces EXP-032's DL arm per window to the recorded
+   trades / net$ / PF / maxDD (the anchors EXP-033's G5 already re-verified: 220/−342.45, 219/+379.30, 193/+197.51).
+ * **G5b — SUBCLASS NULL INJECTION**: the same window under the subclass with the mechanism DISABLED must produce a
+   byte-identical trade list (`_trade_key`), so any B/C delta is the re-arm semantics and not the injection.
+
+### 6. RULE 7 — MULTIPLE-TESTING ACCOUNTING FOR THE "circuit-breaker parity" FAMILY
+EXP-032 spent 4, EXP-033 brought the conservative cumulative count to **18**. EXP-034 adds **2** genuinely new
+candidate arms (B and C; arm A is the baseline re-run, already charged under EXP-033's conservative count; C0 is a
+re-run anchor). **Cumulative: 20 conservative.** `sqrt(ln 20)` = **1.7308 → the bar is 1.73**, stricter than
+EXP-033's 1.700, consistent with this log's practice of ratcheting the family bar as the family spends chances.
+**N = 20 sits exactly ON rule 7's ≤ 20 boundary: any FURTHER candidate in this family after this experiment
+mandates walk-forward confirmation, recorded now so the next proposal cannot round it away.**
+**Test budget: this family's one-touch Test allowance is UNSPENT and this experiment does NOT spend it** — and the
+separately-parked decision on re-pricing the log's reference numbers breaker-ON (สถานะปัจจุบัน 2026-08-20) stays
+parked, per the user's explicit instruction of 2026-08-21.
+
+### 7. WHAT CANNOT FOLLOW FROM THIS EXPERIMENT (BINDING, WHATEVER THE NUMBERS SAY)
+ 1. **No config or `src/` change.** The post-halt counter value is not a config key; spec Appendix A §3.3 carries no
+    `[adjustable]` tag. Adoption of ANY arm = a USER spec amendment + a reviewed `src/` change + its own deployment
+    decision. This experiment produces the map, never the move.
+ 2. **No reopening of EXP-033.** The 3/24 geometry stays pinned; nothing here is evidence about n or h.
+ 3. **No "the daily gate is redundant" reading** (EXP-032 §6.4, re-bound), and **no Gate-1 argument** — an arm that
+    trades more and shows better Gate-1 exposure is tuning to the referee through the back door (rule 8).
+ 4. **No insurance-value claim in either direction.** A backtest prices the brake against 2021–2025 gold under a
+    correctly-functioning system (EXP-032 §6.2); how much protection to carry against a broken feed or an unseen
+    regime remains the owner's risk decision, informed by this log and not settled by it.
+ 5. **No Test touch**, including "just to check" — `load_window` refuses, and the honest-Test re-price question is a
+    separate, parked, user-level decision.
+ 6. **If everything fails (d1)/(d2)** — prior 4 — the verdict is "the axis is unreadable at this sample", which is
+    NOT the statement "arm A is right", and must be quoted as the weaker claim, exactly as EXP-033 §6.8 required.
+
+### 8. RUN PLAN
+Per Train window: `--mode fidelity` (G1–G4 delegated + G3D ×3 arms + G5a/G5b), then `--mode sweep` (C0 + 3 arms).
+Then `--mode pool` on the concatenated sweep output evaluates §4 mechanically. Val only per §4's protocol. Estimated
+cost: 4 rows × 3 windows + 2 extra G5 runs per window ≈ 18 full backtests — well under EXP-033's ~50. If scope had
+to be cut, the cut is the C0 reference re-run (its anchors are recorded), never an arm.
