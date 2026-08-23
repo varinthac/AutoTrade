@@ -64,7 +64,8 @@ ExitReason = Literal[
     "news_protection", "abnormal_slippage", "manual", "reconciled_system_close", "unknown",
 ]
 BlockSource = Literal[
-    "risk_voice", "shield", "borderline_no_conviction", "borderline_conflicting",
+    "risk_voice", "shield", "cfo_min_lot",
+    "borderline_no_conviction", "borderline_conflicting",
     "borderline_near_threshold", "borderline_strong_not_negated",
 ]
 AnomalyEventType = Literal[

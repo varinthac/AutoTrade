@@ -1518,6 +1518,79 @@ def test_shield_blocked_trade_records_blocked_signal(monkeypatch, tmp_path):
     assert counts == {"shield": 1}
 
 
+def test_sub_minimum_lot_records_blocked_signal(monkeypatch, tmp_path):
+    # 2026-08-23: this branch used to be the ONE terminal block point that
+    # logged but never wrote a `blocked_signal_records` row, so the daily
+    # report and every post-hoc query silently undercounted the signals the
+    # account size is eating -- invisibly, because a missing row looks the
+    # same as a signal that was never generated.
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter(equity=1.0)  # far too small to clear volume_min=0.01
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    borderline_log_path = tmp_path / "borderline.jsonl"
+    loop = _default_loop(adapter, breaker, seed, borderline_log_path=borderline_log_path)
+
+    new_bar = _bar_from_row(df, AS_OF)
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=new_bar))
+
+    db_path = borderline_log_path.parent / "trade_journal.sqlite"
+    assert journal.count_blocked_signals_for_day(new_bar.time.date(), db_path=db_path) == {"cfo_min_lot": 1}
+    assert adapter.place_order_calls == []
+
+
+def test_sub_minimum_lot_records_every_bar_even_while_the_log_dedupes(monkeypatch, tmp_path, caplog):
+    # The log line dedupes the same persistent setup (see
+    # `_SUBMIN_LOG_COOLDOWN`); the journal row deliberately does not. Every
+    # other source in `blocked_signal_records` re-records a persistent
+    # condition per bar, so deduping only this one would make it the single
+    # undercounted row in any cross-source comparison. Both halves are
+    # asserted together here so a future "fix" to either one has to confront
+    # the trade-off rather than quietly align them.
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df(n=N + 2)
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter(equity=1.0)
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    borderline_log_path = tmp_path / "borderline.jsonl"
+    loop = _default_loop(adapter, breaker, seed, borderline_log_path=borderline_log_path)
+
+    with caplog.at_level(logging.INFO):
+        first = _bar_from_row(df, AS_OF)
+        loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=first))
+        loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF + 1)))
+
+    info_lines = [
+        r for r in caplog.records
+        if r.levelno == logging.INFO and "below broker minimum" in r.message
+    ]
+    assert len(info_lines) == 1  # log: one setup
+    db_path = borderline_log_path.parent / "trade_journal.sqlite"
+    counts = journal.count_blocked_signals_for_day(first.time.date(), db_path=db_path)
+    assert counts == {"cfo_min_lot": 2}  # journal: one row per bar
+
+
+def test_submin_block_reason_quotes_the_cap_it_failed(monkeypatch):
+    # stop_distance 20 * point_value 100 * volume_min 0.01 = 20 risked on a
+    # 1,000 equity = 2.00%, over a 1.5% cap.
+    reason = shadow_loop_module._submin_block_reason(
+        entry=4600.0, stop_loss=4580.0, point_value=100.0, volume_min=0.01,
+        equity=1_000.0, min_lot_risk_cap_pct=1.5,
+    )
+    assert "2.00% of equity 1000.00" in reason
+    assert "cfo.min_lot_risk_cap_pct=1.50%" in reason
+
+
+def test_submin_block_reason_says_so_when_no_cap_is_configured(monkeypatch):
+    reason = shadow_loop_module._submin_block_reason(
+        entry=4600.0, stop_loss=4580.0, point_value=100.0, volume_min=0.01,
+        equity=1_000.0, min_lot_risk_cap_pct=None,
+    )
+    assert "no cfo.min_lot_risk_cap_pct fallback is configured" in reason
+    assert "2.00% of equity 1000.00" in reason
+
+
 # --- Start/stop workflow: graceful stop-request flag wiring -----------------
 
 

@@ -286,6 +286,43 @@ def _append_bar(history: pd.DataFrame, bar: Bar, max_bars: int) -> pd.DataFrame:
     return history
 
 
+def _submin_block_reason(
+    *,
+    entry: float,
+    stop_loss: float,
+    point_value: float,
+    volume_min: float,
+    equity: float,
+    min_lot_risk_cap_pct: float | None,
+) -> str:
+    """Why `compute_lot_size` returned `None`, in the numbers a reader needs
+    to judge how far out of reach the setup was -- persisted as the
+    `cfo_min_lot` blocked-signal `reason`.
+
+    Mirrors `risk/sizing.py`'s own cap arithmetic (`stop_distance *
+    point_value * volume_min` against `min_lot_risk_cap_pct% * equity`)
+    rather than re-deriving it differently: when the cap is configured, the
+    ONLY way to reach `None` is for the broker-minimum trade's own risk to
+    exceed that cap, so quoting that percentage says exactly what went
+    wrong. `equity > 0` is guaranteed here -- `compute_lot_size` raises on
+    non-positive equity long before it can return `None`.
+    """
+    stop_distance = abs(entry - stop_loss)
+    min_lot_risk_pct = stop_distance * point_value * volume_min / equity * 100
+    if min_lot_risk_cap_pct is None:
+        return (
+            f"risk-based lot rounded below broker minimum {volume_min:.2f} and no "
+            f"cfo.min_lot_risk_cap_pct fallback is configured (stop distance {stop_distance:.2f}; "
+            f"the minimum lot would have risked {min_lot_risk_pct:.2f}% of equity {equity:.2f})"
+        )
+    return (
+        f"risk-based lot rounded below broker minimum {volume_min:.2f}, and trading the minimum "
+        f"anyway would risk {min_lot_risk_pct:.2f}% of equity {equity:.2f} -- above the "
+        f"cfo.min_lot_risk_cap_pct={min_lot_risk_cap_pct:.2f}% fallback cap "
+        f"(stop distance {stop_distance:.2f})"
+    )
+
+
 class ShadowLoop:
     """Wires feed -> council(Bull/Bear scoring + Decision Matrix + Risk
     Voice) -> shield -> risk -> execution for one or more symbols. `adapter`
@@ -731,6 +768,27 @@ class ShadowLoop:
             else:
                 logger.info(message, *args)
                 self._last_submin_log[submin_key] = bar.time
+            # Recorded on EVERY bar -- deliberately NOT deduped like the log
+            # line just above. `blocked_signal_records` is a bar-level event
+            # log, and every other source in it re-records a persistent
+            # condition on each bar too (Shield's "position already open"
+            # block, Risk Voice's session/news vetoes, the borderline
+            # sources). Deduping only this one would make it the single
+            # undercounted row in every `count_blocked_signals_for_day`
+            # comparison -- worse than the over-count the log's dedupe was
+            # protecting a human reader from, because a silent undercount
+            # cannot be spotted from the report itself. Read a run of these
+            # the same way a run of `shield` rows reads: one condition the
+            # account could not afford, held over N bars, not N lost setups.
+            journal.record_blocked_signal(
+                timestamp=bar.time, symbol=symbol, block_source="cfo_min_lot",
+                reason=_submin_block_reason(
+                    entry=plan.entry, stop_loss=plan.stop_loss, point_value=point_value,
+                    volume_min=symbol_spec.volume_min, equity=equity,
+                    min_lot_risk_cap_pct=self._cfg.min_lot_risk_cap_pct,
+                ),
+                direction=plan.direction, db_path=self._journal_db_path,
+            )
             return history
         if self._cfg.min_lot_risk_cap_pct is not None:
             # Detect whether the fallback actually fired -- i.e. whether the

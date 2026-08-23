@@ -1,10 +1,10 @@
 # AutoTrade Test Cases Reference
 
-This document provides a comprehensive list of all 1590 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
+This document provides a comprehensive list of all 1609 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
 
 ## Overview
 
-- **Total Test Count**: 1605 (including all parametrized variants)
+- **Total Test Count**: 1609 (including all parametrized variants)
 - **Test Files**: ~59 files across `tests/unit/` subdirectories
 - **How to Regenerate**: Run `pytest --collect-only -q` from the repo root
 
@@ -58,8 +58,8 @@ This document provides a comprehensive list of all 1590 test cases in the AutoTr
 | | test_telegram.py | 45 |
 | | test_telegram_control.py | 91 |
 | **Notify Subtotal** | | **162** |
-| Orchestrator | test_shadow_loop.py | 67 |
-| **Orchestrator Subtotal** | | **67** |
+| Orchestrator | test_shadow_loop.py | 71 |
+| **Orchestrator Subtotal** | | **71** |
 | Risk | test_circuit_breaker.py | 32 |
 | | test_sizing.py | 20 |
 | **Risk Subtotal** | | **52** |
@@ -1093,6 +1093,10 @@ This document provides a comprehensive list of all 1590 test cases in the AutoTr
 - test_no_conviction_records_blocked_signal
 - test_risk_voice_veto_records_blocked_signal
 - test_shield_blocked_trade_records_blocked_signal
+- test_sub_minimum_lot_records_blocked_signal
+- test_sub_minimum_lot_records_every_bar_even_while_the_log_dedupes
+- test_submin_block_reason_quotes_the_cap_it_failed
+- test_submin_block_reason_says_so_when_no_cap_is_configured
 - test_stop_request_with_no_open_positions_exits_loop_clears_flag_and_notifies
 - test_stop_request_with_open_positions_exits_loop_clears_flag_and_warns_in_notify
 - test_stop_request_when_get_open_positions_raises_still_clears_flag_stops_loop_and_notifies
