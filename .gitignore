@@ -47,3 +47,6 @@ experiments/*_trades.jsonl
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+# โน้ตโปรเจกต์ใน Obsidian (junction ไปที่ D:\Base\Varintha Projects) — ไม่ปนกับโค้ด
+/vault/
