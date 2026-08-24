@@ -377,6 +377,18 @@ def main() -> int:
         max_consecutive_losses=cfg["cfo"]["max_consecutive_losses"],
         max_drawdown_halt_pct=cfg["cfo"]["max_drawdown_halt_pct"],
         state_path=DEFAULT_STATE_PATH,
+        # 2026-08-24: this was omitted, so every gate-trip anomaly the
+        # breaker recorded went to journal.get_engine()'s DEFAULT database
+        # instead of the mode's own (`trade_journal_paper.sqlite` in paper
+        # mode) -- three real `circuit_breaker_trigger` events between
+        # 2026-08-06 and 2026-08-20 landed in an orphan `trade_journal.sqlite`
+        # that holds no trades and that nothing reads. The Telegram alerts
+        # still fired (record_anomaly_event notifies before it writes), so
+        # the halts were never invisible in the moment -- but the daily
+        # report's anomaly counts and any auditor check for HEAVY_CB_MARKER
+        # (Appendix A §5.2's live-ramp gate) read the mode DB and therefore
+        # could never see one.
+        journal_db_path=journal_db_path,
     )
 
     # Adapter throttle timing only needs a monotonically-advancing clock, not
@@ -411,6 +423,7 @@ def main() -> int:
         bear_threshold=cfg["council"]["bear_threshold"],
         conflict_threshold=cfg["council"]["conflict_threshold"],
         min_lot_risk_cap_pct=cfg["cfo"]["min_lot_risk_cap_pct"],
+        max_bar_age_multiple=cfg["global"]["max_bar_age_multiple"],
     )
     risk_voice_cfg = RiskVoiceConfig(
         max_spread_multiple=cfg["risk_voice"]["max_spread_multiple"],

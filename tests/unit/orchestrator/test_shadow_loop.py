@@ -226,8 +226,9 @@ def _default_loop(
     adapter, circuit_breaker, seed_history, clock=None, shield=None,
     news_provider=None, risk_voice_cfg=None, borderline_log_path=None,
     watchman_loop=None, position_metadata_path=None, journal_db_path=None,
+    max_bar_age_multiple=2.0,
 ) -> ShadowLoop:
-    cfg = ShadowLoopConfig(risk_per_trade_pct=1.0)
+    cfg = ShadowLoopConfig(risk_per_trade_pct=1.0, max_bar_age_multiple=max_bar_age_multiple)
     # position_metadata_path/journal_db_path default alongside
     # borderline_log_path -- all test-scoped tmp_path files, never the
     # repo's real default state files, so a test that reaches a successful
@@ -1589,6 +1590,105 @@ def test_submin_block_reason_says_so_when_no_cap_is_configured(monkeypatch):
     )
     assert "no cfo.min_lot_risk_cap_pct fallback is configured" in reason
     assert "2.00% of equity 1000.00" in reason
+
+
+# --- 2026-08-24: stale-bar gate (ShadowLoopConfig.max_bar_age_multiple) -----
+
+# `_council_df`'s last bar opens at BASE_TIME + 39h and so closes at +40h.
+# The default FixedClock(BASE_TIME) sits BEFORE that, which is why every
+# pre-existing test in this file has a negative bar age and never trips the
+# gate -- these tests move the clock forward explicitly instead.
+_FRESH_CLOCK = FixedClock(BASE_TIME + timedelta(hours=AS_OF + 1, minutes=30))
+_STALE_CLOCK = FixedClock(BASE_TIME + timedelta(hours=AS_OF + 1) + timedelta(hours=49))
+
+
+def test_stale_bar_places_no_order_and_records_a_blocked_signal(monkeypatch, tmp_path):
+    # The live case: Friday's 23:00 bar, published by the broker only when
+    # Monday's session opens, arriving ~49h after it closed. Risk Voice's
+    # Friday veto cannot catch it (by then "now" is Monday), so before this
+    # gate the loop sent a real order on it.
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter(equity=10_000.0)
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    borderline_log_path = tmp_path / "borderline.jsonl"
+    loop = _default_loop(adapter, breaker, seed, clock=_STALE_CLOCK, borderline_log_path=borderline_log_path)
+
+    new_bar = _bar_from_row(df, AS_OF)
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=new_bar))
+
+    assert adapter.place_order_calls == []
+    counts = journal.count_blocked_signals_for_day(
+        new_bar.time.date(), db_path=borderline_log_path.parent / "trade_journal.sqlite",
+    )
+    assert counts == {"stale_bar": 1}
+
+
+def test_stale_bar_is_still_appended_to_the_price_series(monkeypatch, tmp_path):
+    # The 2026-08-19 dropped-bars bug, guarded again from a new direction:
+    # refusing to DECIDE on a bar must never mean refusing to SEE it, or the
+    # next real signal computes ATR/swing across a hole.
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter(equity=10_000.0)
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    loop = _default_loop(adapter, breaker, seed, clock=_STALE_CLOCK,
+                         borderline_log_path=tmp_path / "borderline.jsonl")
+
+    new_bar = _bar_from_row(df, AS_OF)
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=new_bar))
+
+    history = loop._history["XAUUSD"]
+    assert len(history) == AS_OF + 1
+    assert pd.Timestamp(history["time"].iloc[-1]) == pd.Timestamp(new_bar.time)
+
+
+def test_fresh_bar_within_the_age_limit_still_trades(monkeypatch, tmp_path):
+    # The gate must not fire in normal operation -- a bar decided half an
+    # hour after its close is ordinary, not stale.
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter(equity=10_000.0)
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    loop = _default_loop(adapter, breaker, seed, clock=_FRESH_CLOCK,
+                         borderline_log_path=tmp_path / "borderline.jsonl")
+
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF)))
+
+    assert len(adapter.place_order_calls) == 1
+
+
+def test_stale_bar_check_disabled_by_none_restores_the_old_behaviour(monkeypatch, tmp_path):
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter(equity=10_000.0)
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    loop = _default_loop(adapter, breaker, seed, clock=_STALE_CLOCK, max_bar_age_multiple=None,
+                         borderline_log_path=tmp_path / "borderline.jsonl")
+
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF)))
+
+    assert len(adapter.place_order_calls) == 1
+
+
+def test_unrecognized_timeframe_skips_the_stale_bar_check_rather_than_guessing(monkeypatch, tmp_path, caplog):
+    _patch_scores(monkeypatch, bull_total=75, bear_total=30)
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    adapter = FakeAdapter(equity=10_000.0)
+    breaker = CircuitBreaker(daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0)
+    loop = _default_loop(adapter, breaker, seed, clock=_STALE_CLOCK,
+                         borderline_log_path=tmp_path / "borderline.jsonl")
+
+    with caplog.at_level(logging.WARNING):
+        loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H7", bar=_bar_from_row(df, AS_OF)))
+
+    assert any("unrecognized timeframe" in r.message for r in caplog.records)
+    assert len(adapter.place_order_calls) == 1  # not guessed into a block
 
 
 # --- Start/stop workflow: graceful stop-request flag wiring -----------------

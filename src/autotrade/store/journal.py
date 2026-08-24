@@ -64,7 +64,7 @@ ExitReason = Literal[
     "news_protection", "abnormal_slippage", "manual", "reconciled_system_close", "unknown",
 ]
 BlockSource = Literal[
-    "risk_voice", "shield", "cfo_min_lot",
+    "risk_voice", "shield", "cfo_min_lot", "stale_bar",
     "borderline_no_conviction", "borderline_conflicting",
     "borderline_near_threshold", "borderline_strong_not_negated",
 ]

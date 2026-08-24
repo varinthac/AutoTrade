@@ -171,7 +171,7 @@ def _fake_session(creds):
 
 _BASE_CFG = {
     "symbols": {"XAUUSD": "XAUUSD"},
-    "global": {"timeframe": "H1", "swing_pivot_bars": 7},
+    "global": {"timeframe": "H1", "swing_pivot_bars": 7, "max_bar_age_multiple": 5.0},
     "cfo": {
         "risk_per_trade_pct": 0.5, "daily_loss_limit_pct": 2.0,
         "max_consecutive_losses": 3, "max_drawdown_halt_pct": 8.0,
@@ -253,6 +253,14 @@ def test_main_wires_noop_adapter_and_runs_shadow_loop_for_configured_symbols(mon
     assert isinstance(run_calls["init_kwargs"]["clock"], ServerClock)
     assert run_calls["init_kwargs"]["clock"]._reference_symbol_broker_name == "XAUUSD"
     assert run_calls["init_kwargs"]["circuit_breaker"]._state_path == run_shadow_loop.DEFAULT_STATE_PATH
+    # 2026-08-24 fix: the breaker needs the MODE's journal too, not just
+    # its state file. Omitting it sent every `circuit_breaker_trigger`
+    # anomaly to journal.get_engine()'s default DB -- three real halts
+    # (2026-08-06..2026-08-20) landed in an orphan trade_journal.sqlite
+    # that holds no trades and that no report or auditor gate reads. This
+    # file already asserted the same wiring for the loop, the Watchman and
+    # both watchdogs; the breaker was the one left unchecked.
+    assert run_calls["init_kwargs"]["circuit_breaker"]._journal_db_path == run_shadow_loop.DEFAULT_PAPER_DB_PATH
     # 2026-07-23 fix: WatchmanLoop must be wired to the SAME CircuitBreaker
     # instance ShadowLoop itself uses (not a second, separately-tracked one)
     # -- otherwise consecutive-loss/daily-P&L state would silently split
@@ -279,6 +287,10 @@ def test_main_wires_noop_adapter_and_runs_shadow_loop_for_configured_symbols(mon
     # from ShadowLoopConfig's own None default specifically to catch a
     # silently-ignored field.
     assert run_calls["init_kwargs"]["cfg"].min_lot_risk_cap_pct == 1.5
+    # max_bar_age_multiple likewise comes from config/base.yaml's
+    # global: block -- _BASE_CFG's 5.0 is distinct from ShadowLoopConfig's
+    # own 2.0 default specifically to catch a silently-ignored field.
+    assert run_calls["init_kwargs"]["cfg"].max_bar_age_multiple == 5.0
     # breakeven_enabled/trail_enabled are read from config/base.yaml's
     # watchman: block into the real WatchmanConfig wired into WatchmanLoop --
     # _BASE_CFG sets both False (distinct from WatchmanConfig's own True

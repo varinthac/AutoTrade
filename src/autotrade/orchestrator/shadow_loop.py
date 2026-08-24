@@ -261,6 +261,34 @@ class ShadowLoopConfig:
     bear_threshold: int = 70
     conflict_threshold: int = 55
     max_history_bars: int = 500
+    max_bar_age_multiple: float | None = 2.0
+    """How far behind the clock a freshly-arrived closed bar may be and still
+    earn a trading DECISION, in multiples of the timeframe. `None` disables
+    the check entirely (pre-2026-08-24 behaviour).
+
+    **The 2026-08-24 incident this exists for.** The broker terminal does not
+    publish Friday's final H1 bar (23:00 server) until the new week's session
+    opens, so the poller meets it as a brand-new closed bar every Monday at
+    ~01:00 server -- roughly 49 hours after it actually closed. Observed on
+    four consecutive Mondays (2026-08-03/10/17/24); three produced a
+    tradeable signal, two were stopped only by Shield's one-position-per-
+    symbol limit, and on 2026-08-24 the book happened to be empty so the loop
+    sent a real order that failed only because the venue was still shut.
+
+    Risk Voice's `friday_close_hour` veto cannot catch this: it tests
+    `now.weekday()`, and by the time such a bar is processed "now" is Monday
+    -- so the one guard built to keep the system out of weekend-straddling
+    entries is bypassed by exactly the bar it exists for. The age of the DATA
+    is the thing that was never checked, so that is what this checks.
+
+    Default 2.0 (two hours on H1): far above any normal delivery delay -- the
+    poller runs every few seconds and normally decides within seconds of the
+    close -- and far below the ~49h this is aimed at.
+
+    Refusing to DECIDE on a stale bar is not refusing to SEE it: the bar is
+    still appended to the series by `_process()` either way, per the
+    2026-08-19 dropped-bars bug. Exits are untouched too -- the Watchman runs
+    from the loop's `on_iteration_end` hook, not from this path."""
     min_lot_risk_cap_pct: float | None = None
     """`None` (the default) means `risk.sizing.compute_lot_size`'s min-lot
     risk-cap fallback is NOT modeled -- spec-exact §3.1 behavior, zero
@@ -647,6 +675,41 @@ class ShadowLoop:
                 "%s %s: circuit breaker blocks new entries -- %s", symbol, bar.time, "; ".join(reasons),
             )
             return history
+
+        # 2b. Bar staleness -- see `ShadowLoopConfig.max_bar_age_multiple`.
+        # Placed AFTER the equity snapshot and breaker check on purpose:
+        # those are bookkeeping about the account, which is current no matter
+        # how old the bar is, and skipping them would delay drawdown
+        # detection by a whole bar. Only the DECISION is withheld.
+        if self._cfg.max_bar_age_multiple is not None:
+            duration = _TIMEFRAME_DURATION.get(snapshot.timeframe)
+            if duration is None:
+                # Same choice `_classify_entry` makes for an unrecognized
+                # timeframe: skip the check rather than guess a duration.
+                logger.warning(
+                    "%s %s: unrecognized timeframe %r -- skipping the stale-bar check for this "
+                    "bar rather than guessing its duration.", symbol, bar.time, snapshot.timeframe,
+                )
+            else:
+                # From the bar's CLOSE (`time` is MT5's open time), so a
+                # normal full timeframe of waiting is not counted as age.
+                age = self._clock.now() - (bar.time + duration)
+                limit = duration * self._cfg.max_bar_age_multiple
+                if age > limit:
+                    reason = (
+                        f"bar closed {age.total_seconds() / 3600:.1f}h before now, over the "
+                        f"{limit.total_seconds() / 3600:.1f}h limit "
+                        f"(max_bar_age_multiple={self._cfg.max_bar_age_multiple:g} x {snapshot.timeframe})"
+                    )
+                    logger.warning(
+                        "%s %s: stale bar -- recorded in the series but no signal evaluated (%s)",
+                        symbol, bar.time, reason,
+                    )
+                    journal.record_blocked_signal(
+                        timestamp=bar.time, symbol=symbol, block_source="stale_bar",
+                        reason=reason, db_path=self._journal_db_path,
+                    )
+                    return history
 
         # 3. Evaluate via the real Council (Bull/Bear scoring + Decision
         # Matrix, Appendix A §1.1-§1.3). The bar is already appended.

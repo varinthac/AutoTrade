@@ -19,6 +19,18 @@ global:
   # real $3,000 equity -- all three agreed). Stays at 3; EXP-009's candidate
   # is superseded, not merely deferred.
   swing_pivot_bars: 3
+  # max_bar_age_multiple: how far behind the clock a freshly-arrived closed
+  # bar may be and still earn a trading decision, in multiples of
+  # `timeframe` above. The bar is recorded in the price series either way --
+  # this withholds the DECISION only, and does not touch exits.
+  # 2026-08-24: the broker publishes Friday's last H1 bar (23:00 server) only
+  # when the new week opens, so the loop met it as "new" every Monday ~01:00
+  # server, ~49h after it closed. Risk Voice's friday_close_hour veto cannot
+  # catch that (it tests the CURRENT weekday, which is Monday by then), and on
+  # 2026-08-24 it reached order_send for real -- saved only by the venue still
+  # being shut. 2.0 = two hours on H1: far above any normal delivery delay,
+  # far below the ~49h this is for. Set to null to restore the old behaviour.
+  max_bar_age_multiple: 2.0
 
 # Canonical symbol name -> broker symbol name. IC Markets uses no suffix on
 # its standard demo servers; change the right-hand side here if your account
