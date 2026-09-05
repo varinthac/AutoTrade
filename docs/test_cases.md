@@ -1,10 +1,10 @@
 # AutoTrade Test Cases Reference
 
-This document provides a comprehensive list of all 1614 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
+This document provides a comprehensive list of all 1621 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
 
 ## Overview
 
-- **Total Test Count**: 1614 (including all parametrized variants)
+- **Total Test Count**: 1621 (including all parametrized variants)
 - **Test Files**: ~59 files across `tests/unit/` subdirectories
 - **How to Regenerate**: Run `pytest --collect-only -q` from the repo root
 
@@ -43,9 +43,9 @@ This document provides a comprehensive list of all 1614 test cases in the AutoTr
 | | test_positions.py | 6 |
 | | test_webapp_auth.py | 20 |
 | **Dashboard Subtotal** | | **89** |
-| Execution | test_demo_adapter.py | 98 |
+| Execution | test_demo_adapter.py | 103 |
 | | test_noop_adapter.py | 8 |
-| **Execution Subtotal** | | **106** |
+| **Execution Subtotal** | | **111** |
 | Features | test_indicators.py | 10 |
 | | test_levels.py | 13 |
 | | test_swing.py | 15 |
@@ -103,13 +103,13 @@ This document provides a comprehensive list of all 1614 test cases in the AutoTr
 | | test_run_dashboard.py | 17 |
 | | test_run_health_check.py | 6 |
 | | test_run_scheduled_daily_report.py | 3 |
-| | test_run_shadow_loop.py | 42 |
+| | test_run_shadow_loop.py | 44 |
 | | test_run_telegram_control.py | 26 |
 | | test_scheduled_task_watchdog.py | 10 |
 | | test_service_watchdog.py | 11 |
 | | test_stop_request_flag.py | 9 |
 | | test_symbols.py | 7 |
-| **Scripts & CLI Subtotal** | | **468** |
+| **Scripts & CLI Subtotal** | | **470** |
 | | | |
 | **GRAND TOTAL** | | **1588** |
 
@@ -744,6 +744,11 @@ This document provides a comprehensive list of all 1614 test cases in the AutoTr
 - test_get_closed_trade_info_query_failure_returns_none
 - test_execution_failed_on_rejected_order_records_anomaly_event
 - test_abnormal_slippage_records_anomaly_event
+- test_anomaly_timestamp_uses_journal_clock_not_the_wall_clock
+- test_journal_clock_defaults_to_the_wall_clock_when_not_supplied
+- test_anomaly_still_recorded_and_marked_when_server_time_is_unavailable
+- test_ambiguous_timeout_confirms_fill_when_server_time_leads_the_wall_clock
+- test_ambiguous_timeout_reports_failure_when_server_time_is_unavailable
 - test_market_closed_entry_is_retried_after_a_wait_and_can_still_fill
 - test_market_closed_entry_gives_up_after_the_bounded_waves
 - test_market_closed_deferral_can_be_switched_off
@@ -1877,6 +1882,8 @@ This document provides a comprehensive list of all 1614 test cases in the AutoTr
 - test_build_adapter_demo_threads_journal_db_path_through
 - test_build_adapter_demo_threads_circuit_breaker_through
 - test_build_adapter_demo_circuit_breaker_defaults_to_none
+- test_build_adapter_demo_threads_journal_clock_through
+- test_build_adapter_demo_journal_clock_defaults_to_the_wall_clock
 - test_build_adapter_unknown_name_raises_value_error
 - test_seed_history_converts_rates_to_dataframe_with_datetime_time_column
 - test_seed_history_raises_when_copy_rates_returns_none

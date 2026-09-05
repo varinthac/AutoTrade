@@ -83,6 +83,25 @@ def test_build_adapter_demo_circuit_breaker_defaults_to_none():
     assert adapter._circuit_breaker is None
 
 
+def test_build_adapter_demo_threads_journal_clock_through():
+    # 2026-09-05 fix: the adapter needs a SECOND clock (broker server time)
+    # for its journal writes and its MT5-timestamp comparisons, the same
+    # split ConnectivityWatchdog already has. Passing only the wall clock is
+    # what stamped 11 anomaly rows in UTC (4 filed under the wrong server
+    # day) and left `_resolve_ambiguous_place` unable to ever confirm a fill.
+    server_clock = ServerClock("XAUUSD")
+    adapter = run_shadow_loop.build_adapter("demo", CREDS, RealClock(), journal_clock=server_clock)
+    assert adapter._journal_clock is server_clock
+
+
+def test_build_adapter_demo_journal_clock_defaults_to_the_wall_clock():
+    # Backward compatibility for every caller that passes one clock -- the
+    # adapter must not require the new argument.
+    wall_clock = RealClock()
+    adapter = run_shadow_loop.build_adapter("demo", CREDS, wall_clock)
+    assert adapter._journal_clock is wall_clock
+
+
 def test_build_adapter_unknown_name_raises_value_error():
     with pytest.raises(ValueError, match="unknown"):
         run_shadow_loop.build_adapter("live", CREDS, RealClock())
@@ -366,6 +385,17 @@ def test_main_mode_demo_adapter_also_gets_the_resolved_journal_db_path(monkeypat
     # already checked for the noop-adapter case above).
     assert run_calls["init_kwargs"]["adapter"]._circuit_breaker is run_calls["init_kwargs"]["circuit_breaker"]
     assert run_calls["init_kwargs"]["watchman_loop"]._circuit_breaker is run_calls["init_kwargs"]["circuit_breaker"]
+    # 2026-09-05 fix: pins the WIRING, not just build_adapter's plumbing.
+    # Every other test in this file can stay green while main() quietly stops
+    # passing `journal_clock=loop_clock` -- which would silently restore both
+    # halves of the timezone defect (UTC-stamped anomaly rows, and a
+    # `_resolve_ambiguous_place` that can never confirm a fill) in production
+    # and nowhere else. It must be a ServerClock, and the SAME instance the
+    # ShadowLoop itself runs on, for the same identity reason as the breaker
+    # above -- two ServerClocks would still be correct, but a shared one is
+    # what the rest of this wiring already guarantees.
+    assert isinstance(run_calls["init_kwargs"]["adapter"]._journal_clock, ServerClock)
+    assert run_calls["init_kwargs"]["adapter"]._journal_clock is run_calls["init_kwargs"]["clock"]
 
 
 def test_main_uses_finnhub_provider_when_api_key_configured(monkeypatch, tmp_path):

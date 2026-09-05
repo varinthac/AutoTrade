@@ -13,7 +13,13 @@ from autotrade.common.config import MT5Credentials
 from autotrade.council.order_construction import OrderPlan
 from autotrade.execution.adapter import TradeRequest
 from autotrade.execution import demo_adapter as demo_adapter_module
-from autotrade.execution.demo_adapter import ThrottledDemoAdapter, mt5
+from autotrade.common.mt5_time import ServerTimeError
+from autotrade.execution.demo_adapter import (
+    _UTC_FALLBACK_MARKER,
+    ThrottledDemoAdapter,
+    _server_time_from_mt5,
+    mt5,
+)
 from autotrade.risk.circuit_breaker import CircuitBreaker
 from autotrade.shield.checkpoint import OpenPositionInfo, Shield
 from autotrade.store import journal
@@ -2625,3 +2631,140 @@ def test_retried_rejection_reports_every_send(monkeypatch):
     result = adapter.place_order(_request())
 
     assert "after 3 attempts" in result.message
+
+
+# --- 2026-09-05: the adapter's two clocks -----------------------------------
+# The adapter was built with ONE clock (a RealClock, UTC) and used it for
+# three different jobs: throttle math (correct), journal writes (wrong -- the
+# journal buckets by SERVER day), and the `_resolve_ambiguous_place` time
+# window (wrong, and catastrophically so -- see that test below). These tests
+# pin the split: `clock` = wall clock, `journal_clock` = broker server time.
+
+
+class _RaisingClock:
+    """Stands in for a `ServerClock` whose `mt5.symbol_info_tick()` is not
+    answering -- exactly the condition several anomaly-recording callers are
+    themselves reacting to, so it must never take the caller down with it."""
+
+    def now(self):
+        raise ServerTimeError("symbol_info_tick('XAUUSD') failed: [-1] no connection")
+
+
+def test_anomaly_timestamp_uses_journal_clock_not_the_wall_clock(monkeypatch):
+    # The real defect, in miniature: the wall clock says 22:30 UTC on the
+    # 18th while the broker's server day has already rolled over to the 19th.
+    # 11 production rows were filed this way; 4 of them landed on the wrong
+    # server day and vanished from that day's Auditor report.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    monkeypatch.setattr(
+        mt5, "order_send", lambda request: _FakeSendResult(retcode=mt5.TRADE_RETCODE_REJECT),
+    )
+
+    wall_clock = FakeClock(datetime(2026, 7, 18, 22, 30, tzinfo=timezone.utc))
+    server_clock = FakeClock(datetime(2026, 7, 19, 1, 30))  # +3h, naive, next server day
+    adapter = _adapter(clock=wall_clock, journal_clock=server_clock, max_retries=0)
+    adapter.place_order(_request())
+
+    assert [e.event_type for e in journal.get_anomaly_events_for_day(date(2026, 7, 18))] == []
+    landed = journal.get_anomaly_events_for_day(date(2026, 7, 19))
+    assert [e.event_type for e in landed] == ["order_reject"]
+    assert landed[0].timestamp == datetime(2026, 7, 19, 1, 30)
+
+
+def test_journal_clock_defaults_to_the_wall_clock_when_not_supplied(monkeypatch):
+    # Backward compatibility: every existing caller/test that passes one clock
+    # keeps its old behavior rather than crashing on a missing argument.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    monkeypatch.setattr(
+        mt5, "order_send", lambda request: _FakeSendResult(retcode=mt5.TRADE_RETCODE_REJECT),
+    )
+
+    clock = FakeClock(datetime(2026, 7, 19, 10, 0, tzinfo=timezone.utc))
+    adapter = _adapter(clock=clock, max_retries=0)
+    adapter.place_order(_request())
+
+    landed = journal.get_anomaly_events_for_day(date(2026, 7, 19))
+    assert [e.event_type for e in landed] == ["order_reject"]
+    assert landed[0].timestamp == datetime(2026, 7, 19, 10, 0)  # naive, tzinfo stripped
+
+
+def test_anomaly_still_recorded_and_marked_when_server_time_is_unavailable(monkeypatch):
+    # Losing the anomaly would be far worse than an odd timestamp -- but the
+    # fallback must SAY it fell back. An unmarked UTC value is indistinguishable
+    # from correct data, which is the shape of the original defect.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    monkeypatch.setattr(
+        mt5, "order_send", lambda request: _FakeSendResult(retcode=mt5.TRADE_RETCODE_REJECT),
+    )
+
+    wall_clock = FakeClock(datetime(2026, 7, 19, 10, 0, tzinfo=timezone.utc))
+    adapter = _adapter(clock=wall_clock, journal_clock=_RaisingClock(), max_retries=0)
+    adapter.place_order(_request())
+
+    landed = journal.get_anomaly_events_for_day(date(2026, 7, 19))
+    assert [e.event_type for e in landed] == ["order_reject"]
+    assert landed[0].timestamp == datetime(2026, 7, 19, 10, 0)
+    assert _UTC_FALLBACK_MARKER in landed[0].details
+
+
+def test_ambiguous_timeout_confirms_fill_when_server_time_leads_the_wall_clock(monkeypatch):
+    # THE regression test for the dead recovery path. `pos.time` is server
+    # time; before 2026-09-05 the window was built from a UTC wall clock, so
+    # `opened_at` sat a constant +3h beyond `latest_valid_time` and EVERY
+    # candidate was skipped -- the method could never confirm a fill, and a
+    # real fill was reported as REJECTED, leaving an orphan position.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    monkeypatch.setattr(
+        mt5, "order_send",
+        lambda request: _FakeSendResult(retcode=mt5.TRADE_RETCODE_TIMEOUT, comment="timeout"),
+    )
+    # 1_784_455_200 read the MT5 way is 2026-07-19 10:00:00 SERVER time.
+    server_instant = _server_time_from_mt5(1_784_455_200)
+    monkeypatch.setattr(
+        mt5, "positions_get",
+        lambda **kwargs: (
+            _FakePosition(symbol="XAUUSD", sl=2395.0, price_current=2400.1, volume=0.1,
+                          type_=mt5.POSITION_TYPE_BUY, ticket=99, price_open=2400.1,
+                          time=1_784_455_200),
+        ) if kwargs.get("symbol") == "XAUUSD" else (),
+    )
+
+    wall_clock = FakeClock(server_instant.replace(tzinfo=timezone.utc) - timedelta(hours=3))
+    adapter = _adapter(clock=wall_clock, journal_clock=FakeClock(server_instant), max_retries=0)
+    result = adapter.place_order(_request())
+
+    assert result.success is True
+    assert result.broker_ticket == 99
+
+
+def test_ambiguous_timeout_reports_failure_when_server_time_is_unavailable(monkeypatch):
+    # No server time means no trustworthy window. Reporting failure keeps the
+    # method's stated bias ("prefers a false failure over a false success");
+    # dropping the time filter instead could credit an unrelated older
+    # position of the same magic/type/volume as this request's fill.
+    _patch_mt5_boilerplate(monkeypatch)
+    monkeypatch.setattr(mt5, "symbol_info_tick", lambda name: _FakeTick(bid=2399.9, ask=2400.1))
+    monkeypatch.setattr(
+        mt5, "order_send",
+        lambda request: _FakeSendResult(retcode=mt5.TRADE_RETCODE_TIMEOUT, comment="timeout"),
+    )
+    monkeypatch.setattr(
+        mt5, "positions_get",
+        lambda **kwargs: (
+            _FakePosition(symbol="XAUUSD", sl=2395.0, price_current=2400.1, volume=0.1,
+                          type_=mt5.POSITION_TYPE_BUY, ticket=99, price_open=2400.1,
+                          time=1_784_455_200),
+        ) if kwargs.get("symbol") == "XAUUSD" else (),
+    )
+
+    adapter = _adapter(
+        clock=FakeClock(datetime(2026, 7, 19, 10, 0, tzinfo=timezone.utc)),
+        journal_clock=_RaisingClock(), max_retries=0,
+    )
+    result = adapter.place_order(_request())
+
+    assert result.success is False

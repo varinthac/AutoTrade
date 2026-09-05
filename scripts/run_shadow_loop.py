@@ -24,7 +24,7 @@ import MetaTrader5 as mt5
 import pandas as pd
 
 from autotrade.common import pid_file
-from autotrade.common.clock import RealClock
+from autotrade.common.clock import Clock, RealClock
 from autotrade.common.config import (
     REPO_ROOT,
     MT5Credentials,
@@ -174,6 +174,7 @@ def _read_autotrading_state() -> bool | None:
 def build_adapter(
     name: str, creds: MT5Credentials, clock: RealClock, order_cfg: dict | None = None,
     journal_db_path=None, circuit_breaker: CircuitBreaker | None = None,
+    journal_clock: Clock | None = None,
 ) -> BrokerAdapter:
     if name == "noop":
         return NoOpBrokerAdapter()
@@ -181,6 +182,7 @@ def build_adapter(
         order_cfg = order_cfg or {}
         return ThrottledDemoAdapter(
             creds, clock,
+            journal_clock=journal_clock,
             max_retries=order_cfg.get("max_retries", 2),
             retry_delay_sec=order_cfg.get("retry_delay_sec", 3),
             market_closed_retry_delay_sec=order_cfg.get("market_closed_retry_delay_sec", 45),
@@ -394,10 +396,16 @@ def main() -> int:
     # Adapter throttle timing only needs a monotonically-advancing clock, not
     # server time specifically -- RealClock is fine here and avoids an extra
     # MT5 round-trip per place_order() call.
+    #
+    # Its journal writes and its MT5-timestamp comparisons are a different
+    # matter and need SERVER time, so the adapter takes the same second clock
+    # ConnectivityWatchdog already does (2026-09-05 fix -- passing only
+    # RealClock is what stamped 11 anomaly rows in UTC and silently disabled
+    # `_resolve_ambiguous_place`; see that module's `journal_clock` comment).
     adapter_clock = RealClock()
     adapter = build_adapter(
         args.adapter, creds, adapter_clock, order_cfg=cfg["order"], journal_db_path=journal_db_path,
-        circuit_breaker=circuit_breaker,
+        circuit_breaker=circuit_breaker, journal_clock=loop_clock,
     )
     if args.adapter == "noop":
         logger.info("Using NoOpBrokerAdapter -- dry run, no orders will be sent to any broker.")

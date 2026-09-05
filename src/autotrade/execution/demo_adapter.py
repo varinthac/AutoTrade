@@ -217,6 +217,12 @@ _AMBIGUOUS_RETCODES = frozenset({mt5.TRADE_RETCODE_TIMEOUT, mt5.TRADE_RETCODE_CO
 # matching a genuinely unrelated position opened shortly before this request.
 _AMBIGUOUS_PLACE_TIME_BUFFER_SEC = 5.0
 
+# Appended to an anomaly's `details` when broker server time could not be read
+# and the row had to fall back to the wall clock (UTC). Anything reading these
+# rows back can tell a fallback row from a correct one by this substring
+# instead of having to guess from the timestamp -- see `_record_anomaly`.
+_UTC_FALLBACK_MARKER = "timestamp is UTC: broker server time was unavailable when this was recorded"
+
 # get_closed_trade_info() -- MT5's own DEAL_REASON for a closing deal,
 # mapped to execution.adapter.ClosedTradeInfo's exit_reason vocabulary.
 # DEAL_REASON_SL/DEAL_REASON_TP are the genuine broker-side hard-stop hits
@@ -325,15 +331,32 @@ def _describe_ambiguous_outcome(send_result) -> str:
     return _KNOWN_REJECT_REASONS.get(send_result.retcode, f"retcode={send_result.retcode}")
 
 
+def _server_time_from_mt5(mt5_epoch_seconds: int) -> datetime:
+    """The one correct way to turn an MT5 time field (`tick.time`,
+    `pos.time`, deal times) into a datetime: a NAIVE datetime carrying the
+    broker server's own wall-clock reading. Identical to what
+    `common/mt5_time.server_now()` returns, so values from the two are
+    directly comparable. Deliberately NOT true UTC -- see
+    common/mt5_time.py's module docstring for why MT5 lies about this."""
+    return datetime.fromtimestamp(mt5_epoch_seconds, tz=timezone.utc).replace(tzinfo=None)
+
+
 def _as_naive_utc(value: datetime) -> datetime:
-    """Normalizes a clock read to the naive-datetime convention
-    `common/mt5_time.py` establishes for every MT5-derived timestamp this
-    module compares against (`opened_at` in `_resolve_ambiguous_place`,
-    `get_closed_trade_info`'s `close_time`). `RealClock.now()`
-    (common/clock.py) returns a TZ-AWARE UTC datetime -- comparing it
-    directly against a naive MT5-derived datetime raises `TypeError: can't
-    compare offset-naive and offset-aware datetimes`. An already-naive input
-    (e.g. a test's naive FakeClock) passes through unchanged."""
+    """Strips the tzinfo off a TZ-AWARE UTC clock read (`RealClock.now()`,
+    common/clock.py) so it can be subtracted from / compared against another
+    naive UTC value without `TypeError: can't compare offset-naive and
+    offset-aware datetimes`. An already-naive input (e.g. a test's naive
+    FakeClock) passes through unchanged.
+
+    **This does NOT make a value comparable to an MT5-derived timestamp.**
+    It only removes the tzinfo; the underlying instant is still UTC, while
+    every MT5 time field is the broker server's own timezone (+3h here).
+    This function's docstring used to claim exactly that comparability, and
+    `_resolve_ambiguous_place` believed it -- which is how a 3-hour skew
+    silently disabled the entire ambiguous-fill recovery path until
+    2026-09-05. For anything that meets an MT5 timestamp, use
+    `_server_time_from_mt5()` or `ThrottledDemoAdapter._server_now_or_none()`
+    instead; keep this one for wall-clock-vs-wall-clock arithmetic only."""
     if value.tzinfo is not None:
         return value.astimezone(timezone.utc).replace(tzinfo=None)
     return value
@@ -423,9 +446,30 @@ class ThrottledDemoAdapter(BrokerAdapter):
         min_rr_after_slippage: float = 1.3,
         journal_db_path: str | None = None,
         circuit_breaker: CircuitBreaker | None = None,
+        journal_clock: Clock | None = None,
     ) -> None:
         self._creds = creds
         self._clock = clock
+        # Same dual-clock split `ConnectivityWatchdog`/`AutoTradingWatchdog`
+        # already use (see connectivity_watchdog.py's `journal_clock` and its
+        # wiring in scripts/run_shadow_loop.py): `clock` is a
+        # monotonically-advancing wall clock, fine for elapsed-duration math
+        # (throttle windows, retry spacing) and cheap because it costs no MT5
+        # round-trip; `journal_clock` is broker SERVER time, and is the only
+        # one allowed for (a) anything written to the journal, which buckets
+        # by SERVER day (store/journal.py's `_day_bounds`), and (b) anything
+        # compared against an MT5-derived timestamp, which is always server
+        # time (common/mt5_time.py's module docstring).
+        #
+        # Defaults to `clock` so existing callers/tests keep working
+        # unchanged -- but production MUST pass a ServerClock. Before
+        # 2026-09-05 nothing did, which is what produced both halves of the
+        # timezone defect fixed that day: 11 `anomaly_event_records` rows
+        # stamped in UTC (4 of them filed under the wrong server day), and
+        # `_resolve_ambiguous_place`'s time window comparing naive UTC
+        # against naive server time -- a constant 3-hour skew that made its
+        # candidate filter reject every position, forever.
+        self._journal_clock = journal_clock or clock
         self._min_seconds_between_trades = min_seconds_between_trades
         self._deviation_points = deviation_points
         self._magic = magic
@@ -471,9 +515,44 @@ class ThrottledDemoAdapter(BrokerAdapter):
         # again, so a LATER disable is freshly alerted.
         self._autotrading_alert_active: bool = False
 
+    def _server_now_or_none(self) -> datetime | None:
+        """Broker server time, or `None` if it genuinely cannot be read right
+        now. `ServerClock.now()` goes through `mt5.symbol_info_tick()`
+        (common/mt5_time.py) and raises `ServerTimeError` when MT5 is not
+        answering -- which is exactly the situation several of this module's
+        callers are already reacting to. Every caller must therefore decide
+        for itself what "no server time" means; none of them may let the
+        exception escape, because in each case the surrounding operation
+        (recording an anomaly, resolving an ambiguous fill) is strictly more
+        important than the timestamp on it."""
+        try:
+            # Always naive. `ServerClock.now()` already is; the default
+            # `journal_clock or clock` fallback (a RealClock, or a test's
+            # TZ-aware FakeClock) is not, and an aware value would raise
+            # `TypeError` the moment it met a naive MT5-derived timestamp.
+            return _as_naive_utc(self._journal_clock.now())
+        except Exception as exc:  # noqa: BLE001 -- see docstring: never let this escape
+            logger.warning(
+                "server time unavailable (%s) -- caller will fall back; see _server_now_or_none.", exc,
+            )
+            return None
+
     def _record_anomaly(self, event_type: str, details: str) -> None:
+        # Server time, because store/journal.py buckets anomalies by SERVER
+        # day. If it is unreadable we still record the row -- losing the
+        # anomaly entirely would be far worse than an odd timestamp -- but we
+        # say so in `details` rather than silently writing a UTC value that
+        # looks like a server-time one. That silent-lie shape is the original
+        # 2026-08-24 defect; a marked fallback is greppable, an unmarked one
+        # is indistinguishable from correct data.
+        server_now = self._server_now_or_none()
+        if server_now is None:
+            timestamp = _as_naive_utc(self._clock.now())
+            details = f"{details} [{_UTC_FALLBACK_MARKER}]"
+        else:
+            timestamp = server_now
         journal.record_anomaly_event(
-            timestamp=self._clock.now(), event_type=event_type, details=details,
+            timestamp=timestamp, event_type=event_type, details=details,
             db_path=self._journal_db_path,
         )
 
@@ -516,7 +595,11 @@ class ThrottledDemoAdapter(BrokerAdapter):
             exit_reason="abnormal_slippage", lot_size=info.closed_volume,
             gross_pnl=info.gross_pnl, cost=info.cost, net_pnl=net_pnl, r_multiple=r_multiple,
             entry_spread_points=entry_spread_points, actual_slippage=actual_slippage,
-            recorded_at=self._clock.now(), broker_ticket=ticket, db_path=self._journal_db_path,
+            # Server time: every other timestamp on this row (entry_time,
+            # info.close_time) is MT5-derived server time, so recorded_at must
+            # match or the row mixes two clocks internally.
+            recorded_at=self._server_now_or_none() or _as_naive_utc(self._clock.now()),
+            broker_ticket=ticket, db_path=self._journal_db_path,
         )
         if not inserted:
             return  # swallowed duplicate write (see record_closed_trade docstring) -- do not double-notify
@@ -590,7 +673,16 @@ class ThrottledDemoAdapter(BrokerAdapter):
                 "type_filling": mt5.ORDER_FILLING_IOC,
             }
 
-            request_sent_at = _as_naive_utc(self._clock.now())
+            # SERVER time, not the wall clock: this is only ever used as one
+            # bound of `_resolve_ambiguous_place`'s window around MT5-derived
+            # `pos.time` values, which are server time. Costs one extra
+            # `symbol_info_tick()` per place_order() -- the round-trip the
+            # original wall-clock choice was avoiding -- which is a trivial
+            # price at this system's order rate, and the alternative was a
+            # recovery path that could never fire (see that method).
+            # `None` here just means the window cannot be built; the order
+            # still goes out, and `_resolve_ambiguous_place` bails safely.
+            request_sent_at = self._server_now_or_none()
             send_result, send_attempts = self._send_with_market_closed_deferral(
                 mt5_request, f"place_order({request.symbol} {request.direction})",
             )
@@ -629,11 +721,18 @@ class ThrottledDemoAdapter(BrokerAdapter):
                 )
 
             partial_fill = abs(send_result.volume - request.lot_size) > 1e-9
-            entry_time = self._clock.now()
             entry_spread_points = (tick.ask - tick.bid) / spec.point if spec.point else None
             abnormal_slippage = self._reconcile_fill(request, send_result, spec.point, current_atr)
 
             if abnormal_slippage:
+                # Server time -- this feeds `trade_records.entry_time`, which
+                # the rest of the system reads as server time
+                # (watchman/loop.py writes it from MT5 deal history).
+                # Computed INSIDE this branch, not above it: only the
+                # abnormal-slippage immediate-close path persists it, and
+                # reading server time costs an MT5 round-trip that the
+                # ordinary (overwhelmingly common) success path should not pay.
+                entry_time = self._server_now_or_none() or _as_naive_utc(self._clock.now())
                 price_diff = abs(send_result.price - request.entry)
                 slippage_message = (
                     f"abnormal_slippage: ticket={send_result.order} {request.symbol} filled at "
@@ -927,7 +1026,7 @@ class ThrottledDemoAdapter(BrokerAdapter):
         return len(positions) > 0
 
     def _resolve_ambiguous_place(
-        self, request: TradeRequest, spec: SymbolSpec, order_type: int, request_sent_at: datetime,
+        self, request: TradeRequest, spec: SymbolSpec, order_type: int, request_sent_at: datetime | None,
         send_result,
     ) -> _ConfirmedFillResult | None:
         """Ground-truth disambiguation for `place_order`'s ambiguous outcome
@@ -981,7 +1080,31 @@ class ThrottledDemoAdapter(BrokerAdapter):
             )
             return None
 
-        requery_time = _as_naive_utc(self._clock.now())
+        # SERVER time on both bounds -- `opened_at` below is MT5-derived and
+        # therefore server time. Mixing a wall-clock (UTC) bound with a
+        # server-time `opened_at` is a constant offset (+3h on this broker's
+        # EEST server) that dwarfs this window's ~10-second width, so EVERY
+        # candidate fails the `opened_at > latest_valid_time` test and this
+        # function can never confirm a fill. That was the state of this code
+        # until 2026-09-05: the whole ambiguous-outcome recovery path was
+        # structurally dead, and an order that really did fill was reported
+        # as REJECTED, leaving an orphan position behind.
+        requery_time = self._server_now_or_none()
+        if requery_time is None or request_sent_at is None:
+            # No server time means no trustworthy window. Fall back to
+            # reporting failure -- the same conservative direction this
+            # method's docstring already commits to ("prefers a false failure
+            # ... over a false success"). Dropping the time filter instead
+            # would risk crediting an unrelated older position of the same
+            # magic/type/volume as this request's fill.
+            logger.warning(
+                "place_order(%s %s): outcome was ambiguous and broker server time is "
+                "unavailable, so the candidate time window cannot be built -- falling back "
+                "to reporting failure. The next Watchman reconciliation cycle is the safety "
+                "net if the order did in fact fill.",
+                request.symbol, request.direction,
+            )
+            return None
         earliest_valid_time = request_sent_at - timedelta(seconds=_AMBIGUOUS_PLACE_TIME_BUFFER_SEC)
         latest_valid_time = requery_time + timedelta(seconds=_AMBIGUOUS_PLACE_TIME_BUFFER_SEC)
         expected_position_type = (
@@ -995,7 +1118,7 @@ class ThrottledDemoAdapter(BrokerAdapter):
                 continue
             if pos.volume > request.lot_size + 1e-9:
                 continue
-            opened_at = datetime.fromtimestamp(pos.time, tz=timezone.utc).replace(tzinfo=None)
+            opened_at = _server_time_from_mt5(pos.time)
             if opened_at < earliest_valid_time or opened_at > latest_valid_time:
                 continue
             matches.append(pos)
