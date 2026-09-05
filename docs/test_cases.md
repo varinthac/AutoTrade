@@ -1,10 +1,10 @@
 # AutoTrade Test Cases Reference
 
-This document provides a comprehensive list of all 1621 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
+This document provides a comprehensive list of all 1625 test cases in the AutoTrade test suite, organized by subsystem for easy reference.
 
 ## Overview
 
-- **Total Test Count**: 1621 (including all parametrized variants)
+- **Total Test Count**: 1625 (including all parametrized variants)
 - **Test Files**: ~59 files across `tests/unit/` subdirectories
 - **How to Regenerate**: Run `pytest --collect-only -q` from the repo root
 
@@ -58,8 +58,8 @@ This document provides a comprehensive list of all 1621 test cases in the AutoTr
 | | test_telegram.py | 45 |
 | | test_telegram_control.py | 91 |
 | **Notify Subtotal** | | **162** |
-| Orchestrator | test_shadow_loop.py | 76 |
-| **Orchestrator Subtotal** | | **76** |
+| Orchestrator | test_shadow_loop.py | 80 |
+| **Orchestrator Subtotal** | | **80** |
 | Risk | test_circuit_breaker.py | 32 |
 | | test_sizing.py | 20 |
 | **Risk Subtotal** | | **52** |
@@ -1113,6 +1113,10 @@ This document provides a comprehensive list of all 1621 test cases in the AutoTr
 - test_no_stop_request_does_not_notify_or_raise
 - test_stale_stop_request_flag_from_previous_session_does_not_instantly_stop_a_fresh_run
 - test_stop_requested_mid_cycle_still_processes_every_remaining_symbol_before_stopping
+- test_peak_equity_resumes_from_breaker_state_instead_of_rebaselining
+- test_live_start_equity_resumes_from_breaker_state
+- test_first_ever_run_with_no_saved_state_still_anchors_to_current_equity
+- test_a_deposit_raises_the_peak_rather_than_reading_as_a_gain
 
 ---
 - test_bars_closing_during_a_circuit_breaker_halt_are_still_recorded

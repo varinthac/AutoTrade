@@ -107,6 +107,12 @@ class CircuitBreaker:
         self._latest_live_start_equity: float | None = None
         self._latest_floating_pnl = 0.0
 
+        # NOTE: `_load_state()` (called below) may replace the two `None`s
+        # above with values carried over from a previous process. They are
+        # exposed through `persisted_peak_equity` / `persisted_live_start_equity`
+        # so a restarting caller can resume from them instead of re-baselining
+        # to whatever equity happens to be current -- see those properties.
+
         # Edge-trigger tracking for anomaly-event recording only (see
         # `check()`'s "gate-trip anomaly events" note) -- NOT persisted
         # across restarts, unlike `_drawdown_halted` itself, so a restart
@@ -203,6 +209,30 @@ class CircuitBreaker:
             self._consecutive_losses = 0
 
         self._save_state()
+
+    @property
+    def persisted_peak_equity(self) -> float | None:
+        """The highest equity this breaker has ever been told about, as
+        carried across process restarts by `state_path`. `None` only before
+        the very first `record_equity()` of the very first run.
+
+        Exists because `record_equity()` takes `peak_equity` as a PARAMETER:
+        the caller owns the running maximum, so a caller that re-derives it
+        from scratch on startup silently re-baselines the drawdown gate to
+        the current equity, and the persisted value -- loaded faithfully by
+        `_load_state()` -- is overwritten before it can ever gate anything.
+        That was the behavior until 2026-09-05, and it defanged BOTH
+        equity-based protections (the `max_drawdown_halt_pct` halt and the
+        `live_downgrade_pct` downgrade) on every single restart."""
+        return self._latest_peak_equity
+
+    @property
+    def persisted_live_start_equity(self) -> float | None:
+        """The equity this run's baseline was first anchored to, carried
+        across restarts. Same rationale as `persisted_peak_equity` -- it
+        feeds `check()`'s `live_downgrade_pct` comparison, so re-deriving it
+        on startup resets how far the account is judged to have fallen."""
+        return self._latest_live_start_equity
 
     def record_equity(
         self,

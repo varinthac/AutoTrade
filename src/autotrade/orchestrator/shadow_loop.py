@@ -656,6 +656,30 @@ class ShadowLoop:
         # position-tracking exists yet to report it directly).
         equity = self._adapter.get_equity()
         balance = self._adapter.get_balance()
+        # Resume both baselines from the circuit breaker's persisted state on
+        # the first snapshot of a run, rather than re-anchoring them to
+        # whatever equity happens to be current (2026-09-05 fix). These two
+        # values are what `max_drawdown_halt_pct` and `live_downgrade_pct`
+        # measure against; re-deriving them at startup silently reset both
+        # gates to "no drawdown, no drop" on every restart -- and this loop
+        # restarts on every deploy and on every heartbeat recovery, so the
+        # heaviest breaker tier was being disarmed far more often than the
+        # 8% threshold suggests. The breaker saved these fields all along and
+        # `_load_state()` read them back; they were simply overwritten by
+        # this method before they could gate anything.
+        #
+        # A DEPOSIT raises `equity` and therefore the peak, which is the
+        # right direction (the gate then protects the larger balance). A
+        # WITHDRAWAL does not: the peak stays high, so the gate would read
+        # the withdrawn amount as drawdown. Nothing here distinguishes cash
+        # movements from trading P&L -- if withdrawals ever become part of
+        # normal operation, that needs its own handling rather than an
+        # accidental reset via restart.
+        if self._peak_equity is None:
+            self._peak_equity = self._circuit_breaker.persisted_peak_equity
+        if self._live_start_equity is None:
+            self._live_start_equity = self._circuit_breaker.persisted_live_start_equity
+
         self._peak_equity = equity if self._peak_equity is None else max(self._peak_equity, equity)
         if self._live_start_equity is None:
             self._live_start_equity = equity

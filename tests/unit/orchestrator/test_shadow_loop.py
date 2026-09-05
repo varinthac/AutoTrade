@@ -2004,3 +2004,113 @@ def test_startup_duplicate_is_skipped_but_a_failed_bar_is_retried(monkeypatch, t
     ))
     assert len(loop._history["XAUUSD"]) == AS_OF
     assert adapter.place_order_calls == []
+
+
+# --- 2026-09-05: equity baselines must survive a restart --------------------
+# `_peak_equity`/`_live_start_equity` are what `max_drawdown_halt_pct` and
+# `live_downgrade_pct` measure against. They used to be re-derived from
+# whatever equity was current when a fresh ShadowLoop was constructed, which
+# silently reset both gates to "no drawdown, no drop" on every restart -- and
+# this loop restarts on every deploy and every heartbeat recovery. The
+# breaker persisted the values all along; the loop just overwrote them.
+
+
+def test_peak_equity_resumes_from_breaker_state_instead_of_rebaselining(tmp_path):
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    # A previous run peaked at 10,000 and the account has since fallen to
+    # 9,000 -- a 10% drawdown, past the 8% halt threshold. A restart must NOT
+    # forget that peak.
+    state = tmp_path / "cb.json"
+    old = CircuitBreaker(
+        daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0,
+        state_path=state, journal_db_path=tmp_path / "j.sqlite",
+    )
+    old.record_equity(equity=10_000.0, peak_equity=10_000.0, live_start_equity=10_000.0, as_of=BASE_TIME)
+
+    # --- restart: brand new breaker + brand new loop, same state file --------
+    fresh = CircuitBreaker(
+        daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0,
+        state_path=state, journal_db_path=tmp_path / "j.sqlite",
+    )
+    assert fresh.persisted_peak_equity == 10_000.0  # loaded from disk
+    adapter = FakeAdapter(equity=9_000.0, balance=9_000.0)
+    loop = _default_loop(adapter, fresh, seed, borderline_log_path=tmp_path / "borderline.jsonl")
+
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF)))
+
+    # Before the fix the loop set peak = 9,000 (current equity), drawdown
+    # computed as 0%, and no halt ever fired.
+    assert loop._peak_equity == 10_000.0
+    assert adapter.place_order_calls == []
+
+
+def test_live_start_equity_resumes_from_breaker_state(tmp_path):
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    state = tmp_path / "cb.json"
+    old = CircuitBreaker(
+        daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0,
+        state_path=state, journal_db_path=tmp_path / "j.sqlite",
+    )
+    old.record_equity(equity=10_000.0, peak_equity=10_000.0, live_start_equity=10_000.0, as_of=BASE_TIME)
+
+    fresh = CircuitBreaker(
+        daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0,
+        state_path=state, journal_db_path=tmp_path / "j.sqlite",
+    )
+    adapter = FakeAdapter(equity=9_500.0, balance=9_500.0)
+    loop = _default_loop(adapter, fresh, seed, borderline_log_path=tmp_path / "borderline.jsonl")
+
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF)))
+
+    # Not 9,500 -- the baseline the downgrade gate measures from is the one
+    # the previous run anchored, not wherever this run happened to start.
+    assert loop._live_start_equity == 10_000.0
+
+
+def test_first_ever_run_with_no_saved_state_still_anchors_to_current_equity(tmp_path):
+    # The resume path must not break the very first run, when there is
+    # nothing on disk to resume from.
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    breaker = CircuitBreaker(
+        daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0,
+        state_path=tmp_path / "nonexistent.json", journal_db_path=tmp_path / "j.sqlite",
+    )
+    assert breaker.persisted_peak_equity is None
+    adapter = FakeAdapter(equity=5_000.0, balance=5_000.0)
+    loop = _default_loop(adapter, breaker, seed, borderline_log_path=tmp_path / "borderline.jsonl")
+
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF)))
+
+    assert loop._peak_equity == 5_000.0
+    assert loop._live_start_equity == 5_000.0
+
+
+def test_a_deposit_raises_the_peak_rather_than_reading_as_a_gain(tmp_path):
+    # Documents the deposit direction explicitly (a $1,000 top-up happened on
+    # 2026-09-05). Equity above the old peak simply becomes the new peak, so
+    # the drawdown gate goes on to protect the LARGER balance. A withdrawal
+    # is the hazardous direction and is deliberately NOT handled here -- see
+    # the comment in ShadowLoop._process_bar.
+    df = _council_df()
+    seed = df.iloc[:AS_OF].reset_index(drop=True)
+    state = tmp_path / "cb.json"
+    old = CircuitBreaker(
+        daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0,
+        state_path=state, journal_db_path=tmp_path / "j.sqlite",
+    )
+    old.record_equity(equity=2_822.25, peak_equity=2_953.56, live_start_equity=2_917.0, as_of=BASE_TIME)
+
+    fresh = CircuitBreaker(
+        daily_loss_limit_pct=2.0, max_consecutive_losses=3, max_drawdown_halt_pct=8.0,
+        state_path=state, journal_db_path=tmp_path / "j.sqlite",
+    )
+    adapter = FakeAdapter(equity=3_822.25, balance=3_822.25)
+    loop = _default_loop(adapter, fresh, seed, borderline_log_path=tmp_path / "borderline.jsonl")
+
+    loop.on_new_bar(MarketSnapshot(symbol="XAUUSD", timeframe="H1", bar=_bar_from_row(df, AS_OF)))
+
+    assert loop._peak_equity == 3_822.25
+    assert loop._live_start_equity == 2_917.0
