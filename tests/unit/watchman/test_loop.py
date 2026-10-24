@@ -542,6 +542,111 @@ def test_news_close_all_removes_metadata(tmp_path, monkeypatch):
     assert position_metadata.get_position_metadata(1, tmp_path / "position_metadata.json") is None
 
 
+# --- 2026-10-24: news-protection close retry backoff after a failure --------
+# Real incident: Saturday, market closed, calendar export stale -> the
+# calendar-unavailable fail-safe decided CLOSE_ALL every ~6s cycle, each
+# 10018 failure journaling + notify()ing an anomaly: 50 Telegram alerts in
+# 5 minutes. Same _CLOSE_RETRY_BACKOFF the Watchman CLOSE path already had.
+
+
+def _market_closed_result() -> OrderResult:
+    return OrderResult(
+        success=False, broker_ticket=None, filled_price=None, filled_volume=None,
+        retcode=10018, message="market closed",
+    )
+
+
+def _no_watchman_action(monkeypatch, news_action: str) -> None:
+    monkeypatch.setattr(
+        loop_module, "evaluate_watchman",
+        lambda **kwargs: WatchmanDecision(action="NO_ACTION", new_stop_loss=None, reason="no change"),
+    )
+    monkeypatch.setattr(
+        loop_module, "check_news_protection",
+        lambda **kwargs: NewsProtectionDecision(action=news_action, reason="calendar unavailable fail-safe"),
+    )
+
+
+def test_news_close_all_failure_is_not_retried_within_backoff_window(tmp_path, monkeypatch):
+    _record_metadata(tmp_path, ticket=1, entry_price=2395.0)
+    adapter = SpyAdapter([_position(ticket=1)])
+    adapter.close_result = _market_closed_result()
+    wl = _loop(adapter, tmp_path)
+    _no_watchman_action(monkeypatch, "CLOSE_ALL")
+
+    wl.run_cycle({"XAUUSD": _history()}, NOW)
+    wl.run_cycle({"XAUUSD": _history()}, NOW + timedelta(seconds=6))
+    wl.run_cycle({"XAUUSD": _history()}, NOW + timedelta(minutes=10))
+
+    assert adapter.close_calls == [(1, None)]
+    assert position_metadata.get_position_metadata(1, tmp_path / "position_metadata.json") is not None
+
+
+def test_news_close_all_failure_is_not_retried_while_server_clock_is_frozen(tmp_path, monkeypatch):
+    # Live `now` is tick-based server time, which stops advancing while the
+    # venue is shut -- every weekend cycle sees the same `now`.
+    _record_metadata(tmp_path, ticket=1, entry_price=2395.0)
+    adapter = SpyAdapter([_position(ticket=1)])
+    adapter.close_result = _market_closed_result()
+    wl = _loop(adapter, tmp_path)
+    _no_watchman_action(monkeypatch, "CLOSE_ALL")
+
+    for _ in range(50):
+        wl.run_cycle({"XAUUSD": _history()}, NOW)
+
+    assert len(adapter.close_calls) == 1
+
+
+def test_news_close_all_retries_again_once_backoff_window_elapses(tmp_path, monkeypatch):
+    _record_metadata(tmp_path, ticket=1, entry_price=2395.0)
+    adapter = SpyAdapter([_position(ticket=1)])
+    adapter.close_result = _market_closed_result()
+    wl = _loop(adapter, tmp_path)
+    _no_watchman_action(monkeypatch, "CLOSE_ALL")
+
+    wl.run_cycle({"XAUUSD": _history()}, NOW)
+    adapter.close_result = OrderResult(
+        success=True, broker_ticket=None, filled_price=2400.0, filled_volume=0.05,
+        retcode=None, message="closed",
+    )
+    wl.run_cycle({"XAUUSD": _history()}, NOW + timedelta(minutes=16))
+
+    assert len(adapter.close_calls) == 2
+    assert position_metadata.get_position_metadata(1, tmp_path / "position_metadata.json") is None
+
+
+def test_news_close_half_failure_is_not_retried_within_backoff_window(tmp_path, monkeypatch):
+    _record_metadata(tmp_path, ticket=1, entry_price=2395.0)
+    adapter = SpyAdapter([_position(ticket=1, volume=0.10)])
+    adapter.close_result = _market_closed_result()
+    wl = _loop(adapter, tmp_path)
+    _no_watchman_action(monkeypatch, "CLOSE_HALF_AND_BREAKEVEN")
+
+    wl.run_cycle({"XAUUSD": _history()}, NOW)
+    wl.run_cycle({"XAUUSD": _history()}, NOW + timedelta(seconds=6))
+
+    assert adapter.close_calls == [(1, 0.05)]
+    assert adapter.modify_calls == []
+
+
+def test_watchman_close_failure_also_backs_off_news_protection_close(tmp_path, monkeypatch):
+    # One backoff per ticket, whichever path's close failed first.
+    _record_metadata(tmp_path, ticket=1, entry_price=2395.0)
+    adapter = SpyAdapter([_position(ticket=1)])
+    adapter.close_result = _market_closed_result()
+    wl = _loop(adapter, tmp_path)
+    monkeypatch.setattr(
+        loop_module, "evaluate_watchman",
+        lambda **kwargs: WatchmanDecision(action="CLOSE", new_stop_loss=None, reason="structure invalidation"),
+    )
+    wl.run_cycle({"XAUUSD": _history()}, NOW)  # Watchman CLOSE fails, backoff starts
+
+    _no_watchman_action(monkeypatch, "CLOSE_ALL")
+    wl.run_cycle({"XAUUSD": _history()}, NOW + timedelta(seconds=6))
+
+    assert len(adapter.close_calls) == 1
+
+
 # --- per-position error isolation: 3+ positions, middle one raises ---------
 
 

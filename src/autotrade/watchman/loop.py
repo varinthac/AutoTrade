@@ -684,6 +684,24 @@ class WatchmanLoop:
         if decision.action == "NO_ACTION":
             return
 
+        # 2026-10-24 incident: the same _CLOSE_RETRY_BACKOFF Watchman CLOSE
+        # uses, shared per ticket. Saturday, market closed, calendar export
+        # went stale -> the calendar-unavailable fail-safe decided CLOSE_ALL
+        # every ~6s cycle and each close_position() failure (10018) journaled
+        # + notify()d an anomaly: 50 Telegram alerts in 5 minutes. Since
+        # `now` is tick-based server time (frozen while the venue is shut),
+        # this holds until trading resumes rather than re-trying every 15
+        # wall-clock minutes. The position stays broker-SL-protected meanwhile.
+        last_failure = self._last_failed_close_attempt.get(position.ticket)
+        if last_failure is not None and (now - last_failure) < _CLOSE_RETRY_BACKOFF:
+            logger.debug(
+                "Watchman news protection %s ticket=%s symbol=%s -- skipping re-attempt, still "
+                "within backoff (%s ago, threshold %s) after a recent close failure.",
+                decision.action, position.ticket, position.symbol, now - last_failure,
+                _CLOSE_RETRY_BACKOFF,
+            )
+            return
+
         # Roughly the end of the news blackout window this action is
         # protecting against -- recorded on the position's metadata so
         # `_manage_one_position` skips re-triggering protection for the SAME
@@ -696,15 +714,18 @@ class WatchmanLoop:
                 self._record_explicit_close(metadata, result, "news_protection", now)
                 remove_position_metadata(position.ticket, self._state_path)
                 self._closed_this_cycle.add(position.ticket)
+                self._last_failed_close_attempt.pop(position.ticket, None)
                 logger.info(
                     "Watchman news protection CLOSE_ALL ticket=%s symbol=%s -- %s",
                     position.ticket, position.symbol, decision.reason,
                 )
             else:
+                self._last_failed_close_attempt[position.ticket] = now
                 logger.error(
                     "Watchman news protection CLOSE_ALL FAILED ticket=%s symbol=%s -- intended "
-                    "reason: %s; close error: %s",
+                    "reason: %s; close error: %s -- will not re-attempt for %s.",
                     position.ticket, position.symbol, decision.reason, result.message,
+                    _CLOSE_RETRY_BACKOFF,
                 )
             return
 
@@ -728,12 +749,15 @@ class WatchmanLoop:
 
         close_result = self._adapter.close_position(position.ticket, volume=half_volume)
         if not close_result.success:
+            self._last_failed_close_attempt[position.ticket] = now
             logger.error(
                 "Watchman news protection CLOSE_HALF FAILED ticket=%s symbol=%s -- intended reason: "
-                "%s; close error: %s",
+                "%s; close error: %s -- will not re-attempt for %s.",
                 position.ticket, position.symbol, decision.reason, close_result.message,
+                _CLOSE_RETRY_BACKOFF,
             )
             return
+        self._last_failed_close_attempt.pop(position.ticket, None)
 
         # The close itself succeeded -- the protective action has genuinely
         # been taken for this window, so dedup it regardless of whether the
