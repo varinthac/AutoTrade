@@ -9068,3 +9068,333 @@ rationale built on it, and the uncomfortable fact that the pooled surface looks 
 the per-year decomposition dissolves it. Rule 10: no spec-bounded quantity was moved; Appendix A §3.3 still carries
 no `[adjustable]` tag, the post-halt counter is still not a config key, and this entry produces no amendment and
 declines to be cited as evidence for one.
+
+## NOTE 2026-09-18 — DRAWDOWN ANATOMY (Train only) and the decision NOT to pre-register EXP-035
+Status: **DIAGNOSTIC — MEASURED, NOTHING SELECTED, NO EXPERIMENT PRE-REGISTERED.** The EXP-035 slot is left
+UNASSIGNED. No `config/base.yaml` change, no `src/` change, no gate touched or proposed for change (rule 8).
+Validation was NOT run; the Test year was NOT touched (the diagnostic harness refuses both windows). Full write-up:
+**`experiments/dd_diagnostic_2026-09-18.md`**; harness `experiments/dd_diagnostic_2026-09-18.py`; raw output
+`experiments/dd_diag_anatomy_out.txt`, `experiments/dd_diag_anatomy_EP_out.txt`, `experiments/dd_diag_veto_out.txt`.
+Everything below is **exploratory under rule 4** and can justify no config change by itself.
+
+**WHY IT EXISTS.** The owner's 2026-09-18 direction: keep the XAUUSD H1 system, reduce its drawdown — specifically
+"the y2-type drawdown" (the 2026-09-17 scout's §5.1 row: y2 −$413, maxDD 29.11%). The deliverable was a diagnosis
+first, then a pre-registered EXP-035 for owner review before any run (EXP-034 precedent). The diagnosis came back
+saying no lever has a credible prior, so only the diagnosis is delivered. Rule 9: a well-argued null is a result.
+
+**FIDELITY (read before any anatomy number).** C0 reproduces this log's anchors to the cent (266/254/233,
+PF 1.0159/0.9949/1.2020, maxDD 14.4879/26.12/12.2659) and EXP-032's G1–G4 re-pass on re-run; DL reproduces EXP-032's
+DL rows to the cent (220/219/193, net −342.45/+379.30/+197.51); **C0+EP reproduces EXP-027's recorded EP row
+(L6487) to the cent** (380/371/360, PF 0.9830/0.8905/1.1315, net −60/−392/+476).
+
+**(1) THE DEPLOYED CONFIGURATION'S PER-YEAR DRAWDOWN HAS NEVER BEEN IN THIS LOG, AND IT RE-FRAMES THE PREMISE.**
+Every drawdown number this project quotes comes from a book missing either the circuit breaker (A_live / EP) or the
+news mechanisms (C0 / DL). Running BOTH — arm DL × cell EP, first time in this log — gives, $3,000 anchored, full
+cost model: **y1 −$123.99 / maxDD 17.28% · y2 −$115.44 / maxDD 15.44% · y3 +$107.19 / maxDD 23.56%.**
+**y2 is the MILDEST Train year under the system as deployed, and the worst drawdown is y3 — a profitable year.**
+The scout's 29.11% is the brake-free book. All three years still breach the Gate-1 15% ceiling; recorded as a
+finding, the ceiling is not touched and not proposed for change (rule 8).
+
+**(2) ANATOMY: a hit-rate collapse, not a size / stop / frequency event.** Inside each year's worst episode vs the
+rest of that year (deployed parity): win rate 41.3/50.5/41.0% vs 57.8/56.1/66.3%; **avg loss R identical**
+(−0.920/−0.914/−0.917 inside vs −0.918/−0.910/−0.886 outside); **SL-exit mean R identical** (−0.85/−0.85/−0.91 vs
+−0.83/−0.83/−0.67); **trades/week flat-or-lower inside** (6.99/6.30/5.22 vs 6.63/6.46/6.78); mean losing-run length
+2.81/2.48/3.14 vs 1.77/1.80/1.75. The worst episode is the TERMINAL, never-recovered one in 3 of 3 years
+(80.1/237.9/163.6 days peak-to-trough), built from separated loss clusters that keep failing to regain the peak.
+
+**(3) MARKET-STATE NULLS — the load-bearing part.** At entry, inside vs outside the worst episode:
+**ATR ÷ 20-day ATR = 1.00/1.00/1.05 vs 1.04/1.01/1.03** (no difference at all); EMA-stack 0.99/1.10/1.23 vs
+0.97/0.97/1.03; gold's own return over the episode −3.4% / **+12.4%** / **+14.6%** (no direction story); gold's own
+maxDD inside the episodes only 5.7–7.8%. Efficiency ratio is mildly lower inside (5 of 6 book-years) and is the only
+descriptive survivor — and (4) kills it.
+
+**(4) SELECTION-TRAP CHECKS (entry diagnostic §6.1), executed-set single-pass, deployed parity.** Refusing
+efficiency-ratio < 0.12: y1 −$243 / y2 **−$633 at 29.01% DD** / y3 +$101 — catastrophic. Refusing |50-bar move| >
+1.5 ATR: +$169 / −$198 / +$162 — sign flips. Refusing SELL: −$206 / +$92 / +$828 — sign flips, as EXP-020 and the
+entry diagnostic's §6.1 regime control already said. **The naive delete-from-book number is wrong in every cell**
+(y3 chop: naive +$457 at 10.11% DD vs executed truth +$101 at 18.22%), re-confirming EXP-032 §2's ban a fourth time.
+
+**(5) THE DECISIVE TEST — ORDER RANDOMISATION.** 20,000 shuffles of each book's own per-trade P&L list (seed
+20260918); percentile of the observed maxDD within the shuffled distribution: deployed **68th / 40th / 99th**;
+DL news-off 51st / 77th / 89th; C0 news-off 26th / 89th / 50th. **In 11 of 12 book-year cells the observed maximum
+drawdown sits INSIDE the range a random reordering of the same trades produces**, and y2's deployed drawdown is at
+the 40th percentile — shallower than chance typically delivers. Only y3-deployed (99th) shows clustering, and it is
+not reproduced in the other two books of the same year. Limitation: the shuffle holds realized dollar P&L fixed,
+ignoring equity→lot feedback, which is mildly ANTI-clustering, so the test understates how unremarkable the
+drawdowns are. **Reading: there is no drawdown EPISODE to detect and no state to react to; the drawdown is the
+arithmetic of a PF 0.96–1.10 distribution over 310–350 trades on $3,000.**
+
+**(6) LEVER MENU — 8 mechanisms, 8 kills** (full priors and arithmetic in §2 of the write-up):
+ * **Drawdown-scaled risk / equity-curve throttle — KILL on three independent grounds.** (a) Premise false: trades
+   taken while ≥8% underwater are y1 **+$193.75 PF 1.260**, y2 −$23.25 PF 0.981, y3 −$160.62 PF 0.874, and y2's
+   DD≥12% bucket is the BEST in the year (+$163.25, PF 1.397). (b) Not a tail intervention: the account is ≥8%
+   underwater 25.9/35.6/39.4% of the year. (c) **Arithmetically inert live**: `sizing.py`'s min-lot fallback test
+   (`stop_distance × point_value × volume_min <= cap% × equity`) does NOT reference `risk_per_trade_pct`, and
+   EXP-022 §1 measures y5's median 1.5×ATR stop at $26.80 vs $30.00 affordable at 1% with **78.95% of sizing calls
+   already sub-minimum** — so halving risk changes the median live lot from 0.01 to 0.01. Measurable on Train
+   (median lot 0.03), inert live: the exact "Train-visible, live-invisible" trap, L4382 generalised.
+ * **Weekly/monthly loss limit — KILL.** Circuit-breaker-parity family, cumulative **20**, so a 21st candidate
+   mandates walk-forward and a 1.745 SE bar against a family whose largest |t| in 20 configs is 0.629; it inherits
+   the same trigger arithmetic; and EXP-033/EXP-034 have now measured the two neighbouring axes as unreadable.
+ * **Trade-frequency cap — KILL, premise measured false** (trade rate inside the drawdown is flat or LOWER).
+ * **Direction-asymmetric risk — KILL** (sign flips across years; the §6.1 regime control stands).
+ * **Volatility-normalised risk — KILL on the measured null** (no ATR-ratio difference to grip on), with L4382's
+   analytic argument re-verified in `sizing.py` this session and unrebutted.
+ * **Max-open-risk / consecutive-day cooling — KILL, structurally inert** at `max_positions_per_symbol: 1`
+   (EXP-029 Part A/B).
+ * **Uniform risk reduction — KILL, already swept** (EXP-022 §2); PROJECTED 1.0%→0.65% buys y3 23.56%→~15.3% at a
+   1:1 cost in net$, and is inert live for the same reason as the throttle.
+ * **Trend-tier gating of SIZE rather than entry — KILL, prior is book-dependent.** The only lever that would not
+   re-sequence the book (same entries, same slot occupancy) — but the partial tier's executed-set P&L is
+   y1 **+$165 PF 1.134** (C0) / **+$38 PF 1.046** (DL) / −$37 PF 0.959 (DL+EP), and EXP-028 independently measured
+   it positive in y1 (1.115) and on Validation (1.088). A prior that changes sign with which deployed mechanism is
+   modelled is not a prior. Also a `src/` change with no config key → rule 10.
+
+**(7) BY-PRODUCT: a mechanism for EXP-032's open hypothesis ("the brake makes maxDD WORSE in 3 of 4 windows").**
+Switching the brake on lengthens the worst episode's peak-to-trough span from **70.6 → 275.0 days (y1)** and
+**73.5 → 186.2 days (y3)** while the halted share of available bars INSIDE the episode runs 16.8–24.9% against a year-level
+10.7–14.8% (deployed parity): the halt removes the
+recovery trades that would have closed the episode, so later losses extend the same episode instead of starting a
+new, shallower one. Recorded as mechanism support for EXP-032's stated hypothesis — **not** as a licence to loosen
+the brake (rule 8; EXP-032 §6.1 binding; EXP-033/034 already found no eligible loosening).
+
+**(8) METHODOLOGICAL CAUTION for any future drawdown experiment.** The worst episode NEVER RECOVERS inside its
+window in 9 of 9 book-year cells, and in 7 of those 9 the trough itself sits within ~3 weeks of the window's end
+(exception: y1, trough 2022-02-04 in both C0 and the deployed book). Per-year maxDD under this log's
+per-year-anchored-equity convention is therefore substantially a **terminal-slide statistic** — the same grind spanning a July boundary would report as
+two smaller drawdowns. A drawdown-side primary metric should therefore be pooled **ulcer index / underwater time**,
+not per-year maxDD. Measured ulcer index, deployed parity: **7.56 / 7.75 / 9.28**; share of the year ≥4% underwater:
+58.1 / 68.8 / 51.3%; ≥8% underwater: 25.9 / 35.6 / 39.4%.
+
+**WHAT WOULD CHANGE THE ANSWER** (so the next session does not re-tread this): a larger account (at $3,000 against a
+$26.80 median stop there are almost no sizing degrees of freedom left — the same constraint the 2026-09-17 scout
+reached from the opposite direction); a genuine expectancy improvement (drawdown here is a symptom of PF ≈ 1.0, not
+an independent problem with its own fix); or out-of-regime data (2009–2019, containing the 2013–15 gold bear market)
+to test whether (3)'s nulls are 2021-2026 artifacts. All three are owner decisions, not experiments.
+
+**RULE COMPLIANCE.** Rule 1: full cost model in every run (spread + min-1-spread slippage + EXP-018 swap,
+commission $0.00). Rule 2: Train only; Validation not run; **Test not touched** — `dd_diagnostic_2026-09-18.py`
+refuses y4 AND y5, and the market-state frame is truncated at 2024-07-21 23:00 before any indicator is computed, so
+no Val/Test bar is read even as warm-up. Rule 3: no threshold was varied anywhere; the four book variants switch
+already-specified deployed mechanisms on and off. Rule 4: NOT pre-registered, and the write-up says so on every
+page — every number is labelled exploratory and none may carry a config change; that is precisely why no candidate
+is escalated on the strength of it. Rule 5: not applicable (no grid, no candidate, nothing selected). Rule 6: every
+scored window is 193–348 records (≥100); the lot / tier / trigger censuses are labelled descriptive and decide
+nothing. Rule 7: no family count advanced, because no candidate was evaluated; the circuit-breaker-parity family
+stands at 20 with its walk-forward tripwire intact. Rule 8: the 15% DD ceiling, the 200-trade floor, PF 1.3,
+`pf_ex5` 1.0 and every circuit-breaker threshold are reported and left alone — the three-window 15% breach under
+deployed parity is recorded as a finding about the strategy, and the refusal to move any gate in response is
+recorded here rather than after the fact. Rule 9: the negative result IS the deliverable. Rule 10: no spec-bounded
+quantity moved; the one lever that would have required a spec amendment (tier-scaled sizing) is killed on evidence
+before the spec question is even asked.
+
+## NOTE 2026-10-24 — LIVE PARITY REPLAY: the engine over the exact live window (2026-07-22 → 2026-10-22), matched trade by trade
+Status: **PARITY MEASUREMENT — NOTHING TUNED, NOTHING SELECTED, NO EXP NUMBER.** No `config/` or `src/` change; no
+parameter varied; no threshold read off this window. The window lies AFTER the Test year's end (2026-07-21), so it is
+fresh out-of-sample data outside the Train/Val/Test split, and no Test budget was spent. Full write-up (Thai summary
+on top): **`experiments/live_parity_2026-10-24.md`**. Harness `experiments/live_parity_2026-10-24.py` (subclasses
+EXP-032's `ArmRun`, the `dd_diagnostic --arm DL --news EP` lineage). Raw output `live_parity_2026-10-24_out.txt`,
+trade table `live_parity_2026-10-24_match.csv`, fidelity `live_parity_2026-10-24_fidelity_out.txt`, Train
+reference `live_parity_2026-10-24_reference_out.txt`.
+
+**DATA REFRESH (gitignored files; backups in `data/historical/_backup_pre_live_parity_2026-10-24/`).**
+`XAUUSD_H1.csv`: 1,578 bars APPENDED (2026-07-21 07:00 → 2026-10-23 22:00) via `feed.historical.download_historical`
+into a scratch dir, then merged. The 1,053 overlapping bars matched the old file on every column. **The first 29,543
+rows are byte-identical to the pre-refresh file**, so every Train/Val/Test anchor is untouched by construction.
+The downloader's built-in floor converted 293 zero-spread rows → 5 pts; the refreshed CSV has 0 zero-spread rows.
+`news_calendar_backtest.csv`: rebuilt with `scripts/build_backtest_calendar.py --archive
+D:/AutoTrade_Backups/news_calendar_history_20261024_003001.csv` (the VPS live archive from the nightly backup; 0 rows
+quarantined). It now runs to 2026-10-26. All 73,203 rows before 2026-08-03 are identical to the old file. 2 old
+EUR-low rows (08-03 16:00, New Car Registrations) are absent: irrelevant to XAUUSD, whose filter is USD-high. The NFP gate passes.
+
+**FIDELITY.** F1: with gates off, deposit 0 and no decision gate, the wrapped arm is byte-identical to plain
+`run_backtest` on the parity frame (159 trades). F2: P0 with the fast path is byte-identical to the slow path (68/68).
+
+**RESULT (deployed parity P0 = DL × EP, $3,000 + $1,000 deposit on 09-05, comm $0, full cost model; position-level R).**
+Live 62 trades, **−$276.81**, PF 0.753, win 41.9%, avgR −0.178 (SE 0.130). Backtest 67 trades, **−$257.64**, PF 0.791,
+win 40.3%, avgR −0.136 (SE 0.129). **Gap −$19.17.** Match: 50 matched (41 exact bar), 12 live-only, 17 backtest-only.
+Of the 41 exact pairs, 37 have identical stop distances (the rest are within $0.12); all 50 have identical lot sizes.
+Decomposition: (a) matched pairs **+$205.90** to live (entry +15.35, SL fill −38.09, same-path exit price +55.09,
+exit-path divergence +176.19, swap −2.63; ΔR +0.109/trade, SE 0.054, t 2.02); (b) live-only **−$188.31**;
+(c) backtest-only trades earned **+$36.76** that live did not get.
+W500 (signals on a 500-bar rolling window, emulating live's history) matches *worse* (49/13/15): live's rolling
+history explains none of the mismatches.
+
+**VERDICT: bad stretch, not an implementation gap.** The engine loses as much as live over the same window.
+**The premise "live is ~0.2R/trade below the backtest" compared live with a different book.** The +0.02–0.05
+reference is news-off with record-level R. The SAME deployed-parity book on Train, scored with position-level R,
+has avgR **−0.007 (SE 0.041, n 747)**, PF 0.961/0.963/1.035. The window's −0.136 is about 0.95 SE below that: a mildly
+bad quarter for a strategy whose deployed edge is about zero. n = 62 is below rule 6's floor, so this window supports
+no strategy conclusion either way. The parity conclusion (live ≈ engine) rests on two heavily overlapping books
+and is the robust part.
+
+**ENGINE ↔ LIVE MECHANISM DIFFERENCES FOUND (reported only; any fix is an owner decision and a `src/` change):**
+(1) Risk Voice news-blackout boundary: the engine's "now" = exact bar close and the window is inclusive, so an event
+at hh:30 vetoes the hh+1:00 decision. Live decides seconds later and excludes it. 3 live-only trades (L2, L22, L45, −$64.79).
+(2) Shield cooldown runs on the engine's bar-OPEN clock (one bar earlier than live's decision time), so it is
+effectively 1h longer. 1 trade (L28, −$38.14). (3) News protection's widened window `[bar_open, bar_open+90m]` is
+inclusive, so the engine fires one bar early for hh:30 events. Ids 31/43/44/62 exited about 1h earlier; this is
+conservative. (4) The stale-bar gate (361431b) is not modelled: the engine still takes Friday-23:00-bar signals at
+Monday's open. (5) Watchman time stop is intrabar live, bar-close in the engine. (6) **Circuit-breaker gate 3 (8% DD
+halt) probably should have latched live on 2026-08-28** (closed-trade equity 3,043.13 → 2,791.00, −8.29%), and no
+HEAVY trigger was journaled. The likely cause is the pre-09-05 peak re-baselining that 828b308 fixed. UNVERIFIED (the
+VPS breaker-state history was not read). The 08-23 manual counter reset is not modelled.
+
+**RULE COMPLIANCE.** Rule 1: full cost model in every run. Rule 2: the live window is post-Test fresh data; the Train
+reference uses `e27.load_window` (refuses y5); Validation was not run; Test not touched. Rules 3/5/7: no parameter
+varied, no candidate, no family count advanced. Rule 4: a measurement, not an experiment; nothing here can carry a
+config change. Rule 6: n = 62/67 is below the floor, as stated. Rule 8: live fails the Paper → Live-ramp PF 1.2 gate,
+and the gate is untouched; the strategy is what is being measured. Rule 9: the null ("no implementation gap") is
+the result.
+
+
+## EXP-035 2026-11-01 — Post-news slot holding: refuse entries while the news-closed position would still be alive
+Status: REJECTED (both arms fail the pre-registered Train rule). Validation not run. Test not run. No config or src change.
+Pre-registration: `experiments/post_news_reentry_2026-11-01.prereg.md` (SHA-256 838f373a… recorded in the `.part1/.part2/.live` outputs; written to a separate file before the run because that engagement could not edit this log). Pasted here and numbered on 2026-11-01. EXP-035's slot was empty: the 2026-09-18 NOTE pre-registered nothing.
+Hypothesis: news protection frees the slot early, and the same-direction add-on trade this lets in is part of protection's cost (EXP-029's "anti-pyramiding by accident").
+Pre-registered range & metric: P1a (block same direction until the ghost ends), P1b (block all directions). PASS = net$ up in y1, y2 and y3, AND pooled avgR ≥ +1.6 SE (unpaired), AND maxDD no worse than +1.0 pt in any year.
+Configs evaluated (this exp / cumulative for this param family): 2 / 2 (NEW family "post-news slot holding")
+Baseline (Train, P0): y1 PF 0.961 net −123.99 DD 17.28 · y2 PF 0.965 net −115.44 DD 15.44 · y3 PF 1.035 net +107.19 DD 23.56 · 747 positions, avgR −0.0074 ± 0.0412
+Best candidate (Train): none. P1a net −273.78, avgR −0.0126, Δ −0.0052 (t −0.09). P1b net −238.74, avgR −0.0115, Δ −0.0041 (t −0.07).
+Robustness: neighborhood n.a. (binary arms), per-year ✗ (y1, y2 worse, y3 better), top-5 ✗ (pf_ex5 falls in y1, y2), walk-forward n.a.
+Decision & rationale: both fail c1 and c2; both pass c3. Secondary month block (39 keys, not the 36 the pre-registration said: each window has 13 month keys): P1a −$141.54 ± 320 (t −0.44), P1b −$106.50 ± 325 (t −0.33). Same sign as the primary, so the power caveat is moot.
+
+### Fidelity
+F1/F2/F3 pass in all 3 years (348/328/312 records, position R list identical to REF; C0+EP 380/371/360). F4: 23 of 23 matched whole ghosts identical to the engine with protection off (5 whole ghosts had no entry in that book). F5 fast = slow (142/142, P1b armed). F6, F7 pass in every run.
+
+### Part 1, closed positions, position-level R (all subsets below are MEASUREMENT WITH WIDE ERROR BARS except group ค)
+| book | group | y1 n / net$ / PF / avgR ± SE | y2 | y3 | pooled n / net$ / PF / avgR ± SE |
+|---|---|---|---|---|---|
+| P0 | ก same dir | 27 / −65.87 / 0.80 / −0.112 ± 0.217 | 29 / −68.67 / 0.83 / −0.086 ± 0.209 | 18 / −7.60 / 0.95 / −0.096 ± 0.209 | 74 / −142.14 / 0.84 / −0.098 ± 0.123 |
+| P0 | ข opposite | 4 / −67.83 / 0.07 / −0.698 ± 0.296 | 0 | 0 | 4 / −67.83 / 0.07 / −0.698 ± 0.296 |
+| P0 | ค other | 236 / +9.71 / 1.00 / +0.012 ± 0.073 | 219 / −52.71 / 0.98 / −0.027 ± 0.077 | 214 / +114.79 / 1.04 / +0.036 ± 0.078 | 669 / +71.79 / 1.01 / +0.007 ± 0.044 |
+| C0+EP | ก same dir | 35 / −100.30 / 0.78 / −0.126 ± 0.187 | 32 / −84.54 / 0.81 / −0.089 ± 0.207 | 21 / +15.77 / 1.07 / −0.014 ± 0.210 | 88 / −169.06 / 0.85 / −0.086 ± 0.116 |
+| C0+EP | ข opposite | 5 / −89.04 / 0.05 / −0.735 ± 0.232 | 1 / +7.14 / — / +0.296 | 0 | 6 / −81.90 / 0.13 / −0.563 ± 0.256 |
+| C0+EP | ค other | 251 / +129.43 / 1.04 / +0.034 ± 0.071 | 246 / −320.83 / 0.90 / −0.072 ± 0.070 | 248 / +459.80 / 1.14 / +0.084 ± 0.074 | 745 / +268.40 / 1.03 / +0.016 ± 0.041 |
+
+ก − ค: P0 −0.105 ± 0.131 (t −0.80); C0+EP −0.101 ± 0.123 (t −0.82). Ghosts in P0: 34/30/24 (whole 14/5/9, remainder 20/25/15; every ghost lot 0.01). Profit cut, ghost net − close net: −$107.02 / +$113.05 / +$25.44, total +$31.47, sign flips. Descriptive only.
+
+### Part 2, single pass vs P0
+| arm | year | records | positions | net$ (Δ) | PF | avgR ± SE | maxDD% (Δ) | halts (Δ) | refused | shared |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P1a | y1 | 319 | 249 | −205.92 (−81.93) | 0.932 | −0.012 ± 0.071 | 17.28 (+0.00) | 34 (+1) | 141 | 88.8% |
+| P1a | y2 | 303 | 231 | −213.50 (−98.06) | 0.929 | −0.059 ± 0.074 | 15.72 (+0.28) | 41 (−1) | 198 | 92.2% |
+| P1a | y3 | 301 | 225 | +145.64 (+38.45) | 1.048 | +0.034 ± 0.076 | 23.30 (−0.27) | 38 (−5) | 128 | 89.8% |
+| P1b | y1 | 311 | 243 | −156.92 (−32.93) | 0.947 | −0.006 ± 0.073 | 17.28 (+0.00) | 33 (0) | 186 | 87.2% |
+| P1b | y2 | 303 | 231 | −213.50 (−98.06) | 0.929 | −0.059 ± 0.074 | 15.72 (+0.28) | 41 (−1) | 198 | 92.2% |
+| P1b | y3 | 302 | 226 | +131.68 (+24.49) | 1.043 | +0.030 ± 0.076 | 23.34 (−0.23) | 38 (−5) | 132 | 89.4% |
+
+Why the sign is negative (exploratory, from the saved rows): P1a removed 112 positions (ΣR −12.85, avg −0.115 ± 0.103) and the refill added 69 (ΣR −15.76, avg −0.228 ± 0.128); shared positions changed by −0.45R. P1b: removed 121 (ΣR −15.61), added 73 (ΣR −17.69). Deleting group ก from P0 would read as +$142; the executed set is −$141.54, a $284 error, EXP-032 §2's ban again.
+
+Exploratory split of P0 group ก by ghost kind, cannot change the verdict: whole n 30, avgR −0.106 ± 0.197; remainder n 44, −0.093 ± 0.160. Median ghost life whole 10/25/12 bars, remainder 3.5/15/4.
+
+### Live window 2026-07-22 → 2026-10-22, direction only, n below rule 6's floor
+P0 67 positions, −$257.64, PF 0.79, avgR −0.136, DD 10.04, 12 halts, 16 ghosts (all whole), group ก n 12, −$62.78, avgR −0.196 ± 0.350.
+P1a 59, −$301.34, PF 0.72, avgR −0.178, DD 11.13, 12 halts. P1b 59, −$215.94, PF 0.80, avgR −0.145, DD 11.37, 12 halts. Direction is mixed. No entry precedes 2026-07-22 (asserted); the Test-year warm-up bars were indicator warm-up only.
+
+### Rule notes
+Rule 1 on. Rule 2: Train decided; y4 not run (`--mode val` refuses both arms); Test not run. Rule 4: pre-registered in a separate file, not the log. Rule 5: not evaluable for binary arms. Rule 6: only group ค and the full books clear 100. Rule 7: N = 2. Rule 8: nothing touched. Rule 9: this entry.
+Weakness: Train is not fresh for this hypothesis (EXP-029 measured the same years). That biases toward a pass, and the arms still failed.
+
+## NOTE (not an EXP) 2026-11-01 — Stop-width diagnostic on the deployed book: the live "narrow stops lose" cut does not exist on Train
+Trigger: 67 live trades split by $ risk gave narrow (n 23) avgR −0.42 vs wide (n 22) +0.19, t ≈ 2, one post-hoc cut among several. Harness `experiments/stop_geometry_2026-11-01.py`, output `_out.txt`, trades `_trades.csv`. No sweep, no config or src change, y4 and y5 not opened.
+Result on Train, P0 = DL×EP (n 747), T3 − T1 avgR: stop/ATR cut +0.09 / −0.53 / +0.33, pooled −0.04 (t −0.4). Stop-$/yearly-median cut +0.51 / −0.35 / +0.04, pooled +0.08 (t +0.75). Both flip sign across years; heterogeneity Q 14.8 (p .0006) and 12.4 (p .002). C0×EP agrees in direction, so it is not a brake effect. Cost is under 0.02R in every bucket.
+The lever cannot reach most trades anyway: 54% of Train positions sit on the `sl_max_atr` 2.5 ceiling and only 5% on the `sl_min_atr` 0.8 floor (1 of 67 in the live replay).
+Verdict: **do not pre-register a `sl_min_atr` / `sl_buffer_atr` sweep.** "Never swept" holds for XAUUSD H1 only (EXP-011 and EXP-014 tried sl_min 1.6 on M30 and EURUSD). The high-ATR regime is untested on Train, because the nearest year is the Test year. Parked as a true out-of-sample read: live trades id ≥ 68, stop/ATR < 1.87 vs the rest, read once at 100 such trades.
+
+## NOTE (not an EXP) 2026-11-01 — D1 long/flat trend on gold: feasibility, exploratory only
+**DISCLOSURE (added 2026-11-01, found by the scout's review of this script): this run violated the window rule.** The script simulated a long/flat rule on XAUUSD across the protected windows: Validation 2024-07-22→2025-07-21 by name, and Test plus the post-Test window through the full-history row. The rule is a different family, nothing here was tuned or adopted, and the verdict is a rejection, so no deployed parameter is contaminated. But the full-history figures below are not Train-only, and they must not be cited as if they were. The same-day vault note had said everything that day was Train-only; that sentence was wrong and has been corrected.
+Purpose: the 2026-09-17 scout killed D1 trend on stop width against the 1.5% per-trade cap. That kill assumes the per-trade risk model, so this checks the return side under an unlevered exposure model. Script `experiments/d1_trend_feasibility_2026-11-01.py`, D1 closes 2009-03 → 2026-10 from `D:\ForexTrade\data\processed\XAUUSD_D1_long.parquet` plus this repo's H1 file. No engine, no Shield, no breaker; 1× notional.
+Full history: B&H no swap +8.67%/yr, maxDD −44.8%. B&H CFD with swap +2.36%/yr, −59.5%. Long/flat SMA50 / 100 / 200 with swap +2.93 / +2.66 / +3.72%/yr, maxDD about −40%. All Calmar ≤ 0.09.
+Crude in two known directions: today's swap rate (~4.85%/yr of notional) is applied to every year, which over-charges the low-rate years, and the rows include Sundays, which adds roughly a fifth more swap and understates vol. Even so, the gap to the bar is wide. Verdict: **no D1 trend sleeve on a long-swap CFD.** The drag is the swap, not the signal.
+
+## NOTE (not an EXP) 2026-11-01 — Replacement-signal scout (goal: +8%/yr at maxDD ≤ 15%), plus an independent recheck of its lead candidate
+Report: `experiments/scout_2026-11-01_replacement.md` (24 mechanisms, 22 killed, about 490 cells compared, everything in-sample; holdout 2025-11-01+ unread). Portfolio TSMOM is dead: net of financing Sharpe −0.32..−0.14 on 23 CFDs, and lot rounding discards 81% of signals at $3,000. Two conditional survivors: IBS long reversal on USTEC, and BTC long/flat SMA100 as a diversifier only (72% of profit from 3 trades, about −20%/yr swap). The two-leg book breaches the DD ceiling at $3,000, so at the design capital only one leg fits.
+Recheck, `experiments/scout_2026-11-01_ibs_recheck.py`, written from the rule text without reading the scout's code. Data: ForexTrade `USTEC_H1.parquet` 2010-11→2025-10-31. Daily bars use a 17:00 New York roll, not the scout's 09:30-16:00 cash session, so this is a robustness check rather than a replication. Costs: swap 3.35 bp/night, 1.5 bp round trip.
+Gate 0.30: Sharpe 0.65, +7.8%/yr, DD −17.6%, R/DD 0.44, 384 trades. Gate 0.25: 0.75, +7.6%, −16.2%, 0.47, 331 trades. No gate: 0.72, +9.9%, −18.6%, 0.53, 432 trades.
+By era, gate 0.30: 2010-14 Sharpe 0.03, 2015-19 0.53, 2020-22 1.09, 2023-25 1.17. Same-period USTEC buy-and-hold: Sharpe 0.91, +18.2%/yr. Direction agrees with the scout, the level is lower, and the edge is concentrated after 2020. Status: not a replacement. Nothing is pre-registered, no config or src change.
+
+## NOTE (not an EXP) 2026-11-01 — Gold-only re-triage for a cent account: overnight long is the one lead; nothing pre-registered
+Trigger: the owner asked what else is worth trying on a cent account, gold only. A cent account removes the 1 oz lot floor. Reports read: ForexTrade `reports/strategy_scout_2026-10-24_gold_only.md` (20 ideas, 1 weak survivor), the 2026-11-01 scout here, and the 2026-10-24 ForexTrade vault note.
+Script `experiments/overnight_gold_train_2026-11-01.py`. Data: ForexTrade `XAUUSD_15min_long.parquet`, cut at 2019-08-14, ForexTrade's Train. No bar after that date was read for P&L, so ForexTrade Validation and this repo's Val and Test are unopened.
+Rule, the mechanism-defined cell from that report's pre-registration draft: long at the first M15 open at or after 16:00 New York, exit at the first M15 open at or after 08:00 London, Mon-Thu entries, no stop, no target, no filter.
+Train result: n 2,097, +4.70 bp per night, sd 41.7, t 5.16. Beats the 1.765 bp all-in cost in 7 of 10 full years. Without 2011-13: +4.52 bp, t 4.43. Without the 5 best nights: +4.00 bp. Worst night −2.15%, 2.3 nights a year worse than −1%. K0a and K0b of the draft both pass.
+Net at Valetax, spread only (0.875 bp): 1× +7.8%/yr, DD −10.0%; 1.5× +11.8%, DD −14.7%, Sharpe 1.30. With nominal swap (1.765 bp): 1× +5.9%, DD −12.2%; 1.5× +8.8%, DD −17.9%, Sharpe 1.00. IC cost (2.25 bp): 1× +4.9%, DD −13.4%, Sharpe 0.83. Same-window gold buy-and-hold: +4.9%/yr, DD −44.8%.
+Read with care. The result is in-sample: EXP-015 at M1Project had already shown this block, so this cell is not independent of the scan. Costs are flat at today's bp. Bar-based, no bid/ask artifact check yet. Why Valetax charges no swap despite a −23.7 point spec is unknown, and the goal-B fit at 1.5× depends on it. Expected PF stays under Gate-1's 1.30 by construction.
+Correction to the D1 trend NOTE above: "the drag is the swap, not the signal" overstated it. On this Train window, long/flat SMA200 with zero swap is +5.0%/yr, DD −31.6%, R/DD 0.16. It fails goal B on drawdown even with no swap.
+Status: lead only. No EXP number, no config or src change. A one-shot validation must end at 2024-07-21 to respect this repo's Val and Test, and needs the owner's go-ahead.
+
+## EXP-036 2026-11-02 — Gold overnight long, one-shot out-of-sample test on 2019-08-15 → 2024-07-21 (NEW family "overnight long")
+Status: PRE-REGISTERED, NOT RUN. Stage 1 only. `--oos` waits for a separate go-ahead. The final status (ADOPTED cannot apply; REJECTED / INSUFFICIENT / a verdict note) is appended after the run.
+Pre-registration: `experiments/overnight_gold_oos_2026-11-02.prereg.md`, SHA-256 `377e790733157e2160e043a8bbc38510881f7d7241647dc764e984f9146fa916` (Amendment 1), frozen before any return, P&L or price-derived number on 2019-08-15 or later existed in this engagement. Results will live in `experiments/overnight_gold_oos_2026-11-02.md`, never in the prereg.
+Amendment 1, same day, before any window data was read: three NON-GATING report rows added after coordinator review (2.6395 bp slippage row plus one line under the Verdict; era-price dollar-cost stress rows; mark-to-market drawdown at 1.5×). No gate, verdict, gating cost, window or read cut changed, and none of the rows can change or rescue a verdict. Prior hashes: prereg `fe073425e28495bddb0931abc2f99ce531acd0e40dc5b2f0332c69647f4452f0`, harness `27d32ec54b12acf3b1a449e3a026b0cf361f361922135f8fa68c14f19bec4260`. Prereg §18 records the change; it holds the old hashes only, because a file cannot contain its own hash.
+Harness: `experiments/overnight_gold_oos_2026-11-02.py`, SHA-256 `7bb92aa2ffdc4a564c9fdcf6f11b5ad38203268938ba37752cb722ab52f11dc7`. Data: `D:\ForexTrade\data\processed\XAUUSD_15min_long.parquet`, SHA-256 `f405cd5f734341216676f50188d4e5994167729ff5de22e273dae8d29250b426`. Audit: `experiments/overnight_gold_oos_2026-11-02_audit.py`, output `_audit_out.txt`. Reproduction: `_reproduce_out.txt`.
+Hypothesis: gold's US-close → London-open return is positive net of cost and the day leg is not, so long-overnight beats buy-and-hold on Sharpe. Design: ForexTrade `reports/strategy_scout_2026-10-24_gold_only.md` §3.2, adapted to this window.
+Pre-registered range & metric: one locked rule, no range. Long at the first M15 open at or after 16:00 New York, exit at the first M15 open at or after 08:00 London next day, Mon-Thu entries, no stop, target, filter or conditioning, skip if either bar is over 30 minutes from target. Gates on the primary cell: G1 gross ≥ 1.75 bp and t ≥ 2.0 (failure CLOSES the family); G2 net > 0 at 1.765 bp; G3 net Sharpe above same-window buy-and-hold; G4 gross > 1.765 bp in ≥ 3 of 5 12-month slices; G5 gross ≥ 0.875 bp without the 5 best nights; G6 bid/ask check, NOT RUN (no on-disk bid/ask in the window), which caps the verdict as "execution unverified". Goal gate at fixed 1.5×: GA at 1.765 bp, GB at 0.875 bp, each CAGR ≥ 8% and maxDD ≤ 15%. Five fixed verdicts, in the prereg.
+Configs evaluated (this exp / cumulative for this param family): 1 gating + 5 reported = 6 / 9 in this repo (3 Train cells on 2026-11-01). Upstream selection: M1Project EXP-015's 695-cell session-hour family, so Train is not independent.
+Baseline (Validation): not applicable. The window is one shot. Comparator is same-window buy-and-hold, not run.
+Best candidate (Validation): not run.
+Train reproduction, passed to rounding: n 2,097, +4.70 bp, t 5.16, worst night −2.15%; 1.5× at 0.875 bp +11.8%/yr DD −14.7%; 1.5× at 1.765 bp +8.8%/yr DD −17.9%; 1× at 2.25 bp +4.9%/yr DD −13.4%; sd 41.73 bp.
+Robustness: neighborhood n.a. (no candidate chosen; S1/S2 reported only), per-year: G4, not run. Top-5: G5, not run. Walk-forward n.a.
+Data audit (timestamps, flags and metadata only): 980 qualifying nights of 1,029; 49 dropped, all holiday closures and Good Friday; 199/198/199/199/185 per slice. Clock in the window is stable on session structure, with no independent UTC reference inside it. Source changes inside the window: HistData until 2022-04-28 20:45 UTC, MT5 from 22:00 UTC, 539 / 441 nights, one straddling night. Power at Train sigma: true +3.3 bp gives t 2.48, P(G1) 0.68; true +4.7 bp gives t 3.53, P(G1) 0.94. A null on G2 or G3 is weak evidence.
+Decision & rationale: none yet. Whatever the verdict, no config or src change follows from this entry. Auditor gates are reported exactly and not modified; PF is expected to fail 1.30.
+Rule notes: Rule 1: G2/G3/GA/GB as briefed carry no slippage, so the Auditor block uses 2.6395 bp and §5 of the prereg says so. Rule 2: AutoTrade Val and Test untouched; `--oos` reads only `t < 2024-07-21 21:00 UTC`, because y4 starts on the server clock. Rule 8: nothing touched.
+Side finding (Train only, ForexTrade not edited): the 2026-10-04 clock fix's HistData convention leaves DST-mismatch weeks 1 h late in 2009-2018 (range-profile corr 0.988 at −1 h, 0.553 at zero; change between 2018-10-28 and 2019-03-10). The window is unaffected. Train primary +4.70 / t 5.16 here, +4.64 / t 5.05 on the pre-fix file.
+
+### EXP-036 RESULT 2026-11-02, the one shot (appended; the entry above stands as pre-registered)
+Status: REJECTED. Harness verdict, verbatim: **effect not confirmed**. Execution unverified (G6 NOT RUN). Auditor: not promotable under current gates. No config or src change.
+Run: `--oos` once, exit 0, no refusal, no crash, no retry. Prereg `377e7907…`, harness `7bb92aa2…`, data `f405cd5f…`, all unchanged after the run. Run at 2026-11-01T17:51:37 UTC. Bars 116,450, 2019-08-15 00:00 → 2024-07-19 20:45 UTC. 980 nights, first entry 2019-08-15 20:00, last 2024-07-18 20:00, matching the audit. Results: `experiments/overnight_gold_oos_2026-11-02.md`, `_nights.csv`.
+
+| gate | definition | value | result |
+|---|---|---|---|
+| G1 | gross ≥ 1.75 bp and t ≥ 2.0 | +3.192 bp, t 2.583 | PASS |
+| G2 | net > 0 at 1.765 bp | +1.427 bp | PASS |
+| G3 | overnight net Sharpe > buy-and-hold net Sharpe | 0.520 vs 0.543 | **FAIL** |
+| G4 | gross > 1.765 bp in ≥ 3 of 5 slices | 4 of 5 | PASS |
+| G5 | gross without the 5 best nights ≥ 0.875 bp | +2.323 bp | PASS |
+| G6 | bid/ask execution check | NOT RUN | capped |
+| GA | 1.5× at 1.765 bp, CAGR ≥ 8%, maxDD ≤ 15% | +4.00%/yr, DD −14.01% | **FAIL** |
+| GB | 1.5× at 0.875 bp, CAGR ≥ 8%, maxDD ≤ 15% | +6.80%/yr, DD −13.21% | **FAIL** |
+
+Slices, gross bp (t): 2019-20 −1.51 (−0.41), n 199 · 2020-21 +2.96 (+1.11), n 198 · 2021-22 +1.79 (+0.73), n 199 · 2022-23 +4.38 (+1.77), n 199 · 2023-24 +8.73 (+3.86), n 185.
+
+Non-gating, primary:
+| notional | cost bp | CAGR | maxDD | vol | Sharpe |
+|---|---|---|---|---|---|
+| 1× | 0.875 | +4.56% | −8.95% | 5.46% | 0.845 |
+| 1× | 1.765 | +2.73% | −9.51% | 5.46% | 0.520 |
+| 1× | 2.25 | +1.74% | −9.81% | 5.46% | 0.343 |
+| 1× | 2.6395 | +0.96% | −10.47% | 5.46% | 0.201 |
+| 1.5× | 0.875 | +6.80% | −13.21% | 8.19% | 0.845 |
+| 1.5× | 1.765 | +4.00% | −14.01% | 8.19% | 0.520 |
+| 1.5× | 2.25 | +2.51% | −14.44% | 8.19% | 0.343 |
+| 1.5× | 2.6395 | +1.32% | −15.60% | 8.19% | 0.201 |
+
+Slippage line under the Verdict, non-gating: 1.5× at 2.6395 bp WOULD NOT reach the goal (+1.32%/yr, DD −15.60%).
+Era-price, stress case, not the forward cost: spread only $0.35, mean 1.916 bp: 1× +2.42%, DD −9.69%, Sharpe 0.465; 1.5× +3.54%, DD −14.27%. All-in $0.7055, mean 3.862 bp: 1× −1.47%, DD −17.82%, Sharpe −0.244; 1.5× −2.31%, DD −25.81%.
+Mark-to-market at 1.5×, non-gating: 0.875 bp closed −13.21%, MTM −14.08%; 1.765 bp closed −14.01%, MTM −15.02%, both troughs on the 2020-08-11 night.
+Cells, gross bp / sd / t / net at cell cost: primary +3.192 / 38.69 / +2.583 / +1.427 · S1 +1.742 / 35.22 / +1.548 / −0.023 · S2 +3.582 / 69.00 / +1.651 / +1.817 · S3 +3.369 / 40.49 / +2.903 / +1.663 · C day leg +0.203 / 85.92 / +0.083 / −0.672.
+Buy-and-hold: 1.95%/yr swap +7.50%, DD −24.68%, Sharpe 0.543 (gating) · 2.166%/yr +7.27%, DD −25.04%, Sharpe 0.529 · no swap +9.62%, DD −21.37%, Sharpe 0.669.
+Tail: worst night −2.07% (entry 2020-03-17), −3.11% at 1.5×; best +2.88%; 9 nights worse than −1%, 1 worse than −2%. Entry feed: HistData 539, MT5 441.
+
+Auditor, gates unmodified. PF / PF ex-top-5 / net ex-top-5 / maxDD 1× / 1.5×: at 2.6395 bp 1.040 / 0.977 / −0.316 bp / −10.47% / −15.60%; at 1.765 bp 1.107 / 1.042 / +0.558 bp / −9.51% / −14.01%. At the spec 5.2 cost, AutoTrade: PF ≥ 1.30 FAIL, maxDD ≤ 15% at 1.5× FAIL, trades ≥ 200 PASS, PF ex-top-5 ≥ 1.0 FAIL. ForexTrade: n ≥ 100 PASS, PF ≥ 1.30 FAIL, maxDD ≤ 15% at 1.5× FAIL, top-5-removed PF ≥ 1.10 FAIL, avgR not evaluable, counted as not passed. PF failed 1.30 as expected before the run.
+
+Configs evaluated (this exp / cumulative for this param family): 6 / 9.
+Baseline (same window, buy-and-hold at 1.95%/yr swap): Sharpe 0.543, +7.50%/yr, DD −24.68%, no trade count.
+Best candidate: the locked primary at 1.765 bp, Sharpe 0.520, +2.73%/yr at 1×, DD −9.51%, 980 nights. It failed.
+Robustness: neighborhood n.a., per-year ✓ on G4 (4 of 5) but see below, top-5 ✓ on G5 gross, ✗ at the spec cost, walk-forward n.a.
+
+Interpretation, plain:
+* **The hypothesis as registered failed.** It said long-overnight beats buy-and-hold on Sharpe. It did not: 0.520 vs 0.543. The margin is small against the pre-stated SE of about 0.45 per Sharpe, so this does not prove the two are equal or that overnight is worse. But the verdict is set by the gate, and it also fails at the 2.166%/yr buy-and-hold line (0.529). No rescue applies.
+* **The closing rule did not fire, because G1 passed.** The family is not CLOSED under that rule. But this window is spent for the family. The only gold data still unread for it starts 2024-07-22: AutoTrade's Val and Test, plus the post-Test period after 2026-07-21.
+* **The goal failed regardless of G3.** At 1.5× the rule made +4.00%/yr with swap and +6.80%/yr without it, against +8%. Passing G3 would only have changed the verdict to "effect confirmed, goal not met". Even at spread-only cost it misses the owner's goal. With one spread of slippage it is +1.32%/yr at 1.5×.
+* **The gross effect is smaller and not clearly about timing.** Gross fell from +4.70 bp on Train to +3.19 bp, and t 2.58 tests against zero, not against gold's drift. By simple arithmetic on the printed numbers, +3.19 bp × about 199 nights is about 6.3%/yr, below the window's +9.62%/yr buy-and-hold. On Train it was about 9.5%/yr against +4.85%/yr. So overnight outran the asset on Train and did not here.
+* **The day leg did not behave as hypothesised.** C is +0.203 bp, t +0.08, against Train's −2.52 bp. It is statistically nothing, but the mirror-image half of the mechanism is absent.
+* **S1, the Train scan maximum, shrank as warned:** +4.75 bp on Train to +1.74 bp, t 1.55, net −0.023 bp. The caution about selection was right.
+* **G4 reads stronger than it is.** 4 of 5 slices pass, but the first is negative and the last alone (+8.73 bp, t 3.86, 19% of nights) is about half of the window's total bp, by arithmetic on the printed table.
+* **Costs decide what remains.** Net Sharpe runs 0.845 / 0.520 / 0.343 / 0.201 across the four cost tiers. At the spec cost, PF is 1.040 and net without the top 5 nights is negative. The dollar-fixed all-in stress case loses money. Execution is still unverified.
+* **Conclusion: no strategy here for this account.** No config, src or live change follows. The result gives no reason to spend AutoTrade Val or Test on this family.
+Unexpected: nothing in the run. Window sigma (38.69 bp) came in below both Train's 41.73 and the draft's assumed 55-65, so realised power was above the §12 table. MTM at 1.5×/1.765 bp printed −15.02%, past 15% while the closed figure passed; non-gating, and GA failed on CAGR anyway.
+Rule notes: Rule 2: one run, nothing else read from the window, AutoTrade Val and Test untouched. Rule 8: Auditor gates unchanged. Rule 9: this entry. Rule 11: no config change proposed.
+Coordinator check, after the run: recomputed from `_nights.csv` entry and exit prices, independently of the harness: n 980, +3.192 bp, sd 38.69, t 2.583, ex-top-5 +2.323 bp, 1.5× +4.00% / −14.01% at 1.765 bp, +6.80% / −13.21% at 0.875 bp, +1.32% / −15.60% at 2.6395 bp, all five slice means. All match. Prereg and harness hashes unchanged after the run. `config/` and `src/` clean.
+Post-hoc cut, disclosed: during that check the coordinator also split the nightly gross by entry feed, which the pre-registration did not declare, so "nothing else read" above covers the harness run only. HistData 539 nights +1.16 bp; MT5 441 nights +5.67 bp. Calendar and feed are fully confounded: the MT5 nights are the later window, so this cannot separate a late-window effect from a feed difference. It decides nothing and can only lower confidence in the gross figure. No gate, verdict or cell depends on it.
